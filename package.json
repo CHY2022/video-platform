@@ -1,0 +1,14 @@
+{
+  "name": "video-search-platform",
+  "version": "1.0.0",
+  "description": "视频搜索播放平台：聚合搜索、多资源源切换、后台管理（零第三方依赖）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {},
+  "private": true
+}

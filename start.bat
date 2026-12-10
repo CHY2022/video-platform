@@ -4,9 +4,6 @@ cd /d "%~dp0"
 
 echo ==================================================
 echo    Video Search Platform  -  Launcher
-echo    weixin:hellochen87
-echo    web:pan.2li.xyz
-echo    email:c@2li.xyz
 echo ==================================================
 echo.
 

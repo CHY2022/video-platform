@@ -81,7 +81,7 @@ function defaultConfig() {
       copyright: '© ' + year + ' 视频搜索播放平台 版权所有'
     },
     resources: [],
-    parseUrl: '',
+    parseUrls: [],
     videoLogo: {
       enabled: false,
       url: '',
@@ -104,8 +104,28 @@ function normalizeConfig(c) {
   out.admins = Array.isArray(c && c.admins) && c.admins.length
     ? c.admins.map(normalizeAdmin).filter((a) => a.username)
     : d.admins;
-  out.parseUrl = typeof out.parseUrl === 'string' ? out.parseUrl : '';
+  out.parseUrls = normalizeParseUrls(c && c.parseUrls, c && c.parseUrl);
+  delete out.parseUrl;   // 兼容旧版单条 parseUrl，统一改用 parseUrls 数组
   return out;
+}
+
+/* 视频解析地址支持配置多条：按顺序依次尝试，前一条不可用自动切下一条 */
+function normalizeParseUrls(arr, legacy) {
+  let list = [];
+  if (Array.isArray(arr)) list = arr;
+  else if (typeof arr === 'string') list = [arr];
+  if (!list.length && typeof legacy === 'string' && legacy.trim()) list = [legacy];
+  return list.map((u) => String(u == null ? '' : u).trim()).filter(Boolean);
+}
+
+/* 资源站频道（分类）配置：每项 { id, name, on }，on 为 false 时不参与前台搜索 */
+function normalizeChannels(arr) {
+  if (!Array.isArray(arr)) return [];
+  return arr.map((c) => ({
+    id: String(c && c.id != null ? c.id : ''),
+    name: String(c && c.name ? c.name : '').trim() || '未命名频道',
+    on: !!(c && c.on)
+  }));
 }
 
 function isHashedPwd(p) {
@@ -126,7 +146,8 @@ function normalizeResource(r) {
     id: r.id || rid(),
     name: String(r.name || '').trim() || '未命名资源站',
     xmlUrl: String(r.xmlUrl || '').trim(),
-    jsonUrl: String(r.jsonUrl || '').trim()
+    jsonUrl: String(r.jsonUrl || '').trim(),
+    channels: normalizeChannels(r.channels)
   };
 }
 
@@ -289,6 +310,7 @@ function toItem(o) {
     name: String(o.name || '').trim(),
     pic: pickUrl(o.pic),
     type: String(o.type || '').trim(),
+    typeId: String(o.typeId == null ? '' : o.typeId).trim(),
     year: String(o.year || '').trim(),
     area: String(o.area || '').trim(),
     note: String(o.note || '').trim(),
@@ -310,6 +332,7 @@ function parseJsonList(text) {
     name: v.vod_name,
     pic: v.vod_pic,
     type: v.type_name || v.vod_class || '',
+    typeId: v.type_id != null ? v.type_id : (v.vod_class_id != null ? v.vod_class_id : ''),
     year: v.vod_year,
     area: v.vod_area,
     note: v.vod_remarks || v.vod_note || '',
@@ -368,6 +391,7 @@ function parseXmlList(xml) {
       name: one('name'),
       pic: one('pic'),
       type: one('type'),
+      typeId: one('tid') || one('type_id'),
       year: one('year'),
       area: one('area'),
       note: one('note'),
@@ -422,6 +446,95 @@ async function searchOneResource(resource, wd) {
   throw lastErr || new Error('采集失败');
 }
 
+/* ------------------- 资源站频道（分类）识别 -------------------
+ * 苹果CMS 采集接口的 ac=list 会返回该站的全部分类：
+ *   JSON 形如 { "class":[{"type_id":1,"type_name":"电影"}, ...] }
+ *   XML  形如 <class><ty id="1">电影</ty><ty id="2">连续剧</ty></class>
+ * 拿不到 class 字段时，退而从影片列表里的 type_id / type_name 去重收集。 */
+
+function parseJsonChannels(text) {
+  const data = JSON.parse(text);
+  const out = [];
+  const cls = (data && (data.class || (data.data && data.data.class))) || null;
+  if (Array.isArray(cls)) {
+    for (const c of cls) {
+      const name = String((c && (c.type_name || c.name)) || '').trim();
+      if (!name) continue;
+      const id = c && (c.type_id != null ? c.type_id : c.id);
+      out.push({ id: String(id == null ? name : id), name: name });
+    }
+  }
+  if (!out.length) {
+    const list = (data && (data.list || data.data)) || [];
+    const seen = new Set();
+    for (const v of (Array.isArray(list) ? list : [])) {
+      const name = String((v && (v.type_name || v.vod_class)) || '').trim();
+      if (!name) continue;
+      const id = v && v.type_id;
+      const key = String(id == null ? name : id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ id: key, name: name });
+    }
+  }
+  return out;
+}
+
+function parseXmlChannels(xml) {
+  const out = [];
+  const block = xml.match(/<class>([\s\S]*?)<\/class>/i);
+  if (!block) return out;
+  const re = /<ty[^>]*\bid="([^"]*)"[^>]*>([\s\S]*?)<\/ty>/gi;
+  let m;
+  while ((m = re.exec(block[1])) !== null) {
+    const name = stripCdata(m[2]).trim();
+    if (!name) continue;
+    out.push({ id: String(m[1] || name), name: name });
+  }
+  return out;
+}
+
+function autoParseChannels(text) {
+  const t = String(text || '').replace(/^\uFEFF/, '').trim();
+  if (!t) return [];
+  const jsonFirst = t[0] !== '<';
+  const first = () => (jsonFirst ? parseJsonChannels(t) : parseXmlChannels(t));
+  const second = () => (jsonFirst ? parseXmlChannels(t) : parseJsonChannels(t));
+  try { const r = first(); if (r.length) return r; } catch (e) { /* 换另一种格式 */ }
+  try { return second(); } catch (e) { return []; }
+}
+
+async function fetchChannels(resource) {
+  const apis = [];
+  if (resource.jsonUrl) apis.push(resource.jsonUrl);
+  if (resource.xmlUrl) apis.push(resource.xmlUrl);
+  if (!apis.length) throw new Error('请先填写采集接口地址');
+  let lastErr = null;
+  for (const api of apis) {
+    try {
+      const apiUrl = buildApi(api, { ac: 'list' });
+      const text = await httpGet(apiUrl);
+      const ch = autoParseChannels(text);
+      if (ch.length) return ch;
+      lastErr = new Error('接口未返回频道数据');
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('频道识别失败');
+}
+
+/* 按资源站勾选的频道过滤影片：未识别过频道（chs 为空）时不过滤，保持兼容 */
+function passChannels(item, resource) {
+  const chs = Array.isArray(resource.channels) ? resource.channels : [];
+  if (!chs.length) return true;
+  const ons = chs.filter((c) => c.on);
+  if (!ons.length) return false;
+  const ids = new Set(ons.map((c) => String(c.id)));
+  const names = new Set(ons.map((c) => String(c.name)));
+  return (item.typeId && ids.has(String(item.typeId))) || (item.type && names.has(String(item.type)));
+}
+
 function normTitle(s) {
   return String(s || '')
     .replace(/\s+/g, '')
@@ -436,7 +549,8 @@ async function doSearch(wd) {
   }
   const jobs = cfg.resources.map(async (r) => {
     try {
-      return { r, list: await searchOneResource(r, wd), err: null };
+      const raw = await searchOneResource(r, wd);
+      return { r, list: raw.filter((it) => passChannels(it, r)), err: null };
     } catch (e) {
       return { r, list: [], err: e.message };
     }
@@ -792,7 +906,7 @@ function publicConfig() {
   const c = getConfig();
   return {
     site: c.site,
-    parseUrl: c.parseUrl,
+    parseUrls: c.parseUrls,
     videoLogo: c.videoLogo,
     ads: c.ads.filter(inAdDateRange).sort((a, b) => a.order - b.order),
     sourceCount: c.resources.length
@@ -859,7 +973,7 @@ async function handleApi(req, res, pathname, u) {
       config: {
         site: c.site,
         resources: c.resources,
-        parseUrl: c.parseUrl,
+        parseUrls: c.parseUrls,
         videoLogo: c.videoLogo,
         ads: c.ads
       }
@@ -880,8 +994,10 @@ async function handleApi(req, res, pathname, u) {
     if (Array.isArray(body.resources)) {
       c.resources = body.resources.map(normalizeResource);
     }
-    if (typeof body.parseUrl === 'string') {
-      c.parseUrl = body.parseUrl.trim();
+    if (Array.isArray(body.parseUrls)) {
+      c.parseUrls = normalizeParseUrls(body.parseUrls, '');
+    } else if (typeof body.parseUrl === 'string') {
+      c.parseUrls = normalizeParseUrls([], body.parseUrl);
     }
     if (body.videoLogo && typeof body.videoLogo === 'object') {
       c.videoLogo = Object.assign({}, c.videoLogo, body.videoLogo);
@@ -994,6 +1110,26 @@ async function handleApi(req, res, pathname, u) {
           lines: x.lines.length
         }))
       });
+    } catch (e) {
+      return json(res, 200, { ok: false, error: e.message });
+    }
+  }
+
+  if (pathname === '/api/admin/resource-channels' && req.method === 'POST') {
+    let body = {};
+    try {
+      body = JSON.parse((await readBody(req, 1e6)).toString('utf8') || '{}');
+    } catch (e) {
+      return json(res, 200, { ok: false, error: '请求格式错误' });
+    }
+    const resource = normalizeResource({
+      name: '频道识别',
+      jsonUrl: body.jsonUrl,
+      xmlUrl: body.xmlUrl
+    });
+    try {
+      const channels = await fetchChannels(resource);
+      return json(res, 200, { ok: true, count: channels.length, channels: channels });
     } catch (e) {
       return json(res, 200, { ok: false, error: e.message });
     }

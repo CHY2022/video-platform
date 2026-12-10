@@ -1,0 +1,81 @@
+{
+  "site": {
+    "name": "而立资源云-视频搜索播放平台",
+    "icon": "https://pan.2li.xyz/uploads/images/20260813171155_6a7d8a5ba5dd6.png",
+    "url": "http://192.168.1.119:3000",
+    "email": "",
+    "beian": "",
+    "copyright": "© 2026 视频搜索播放平台 版权所有"
+  },
+  "resources": [
+    {
+      "id": "e187c893-2c84-4528-9251-82dbdde0bcf9",
+      "name": "非凡资源站",
+      "xmlUrl": "http://api.ffzyapi.com/api.php/provide/vod/at/xml/",
+      "jsonUrl": ""
+    },
+    {
+      "id": "a4da21f0-0137-4885-935b-ae4282272907",
+      "name": "速播资源",
+      "xmlUrl": "https://subocj.com/api.php/provide/vod/at/xml",
+      "jsonUrl": "https://subocj.com/api.php/provide/vod/at/json"
+    },
+    {
+      "id": "55562096ceaddfd3",
+      "name": "无水印资源",
+      "xmlUrl": "https://api.wsyzy.net/api.php/provide/vod/from/wsym3u8/at/xml",
+      "jsonUrl": ""
+    },
+    {
+      "id": "8e2b61b061984021",
+      "name": "红牛资源",
+      "xmlUrl": "https://www.hongniuzy2.com/api.php/provide/vod/at/xml",
+      "jsonUrl": ""
+    },
+    {
+      "id": "e6aa3d66b5c60c37",
+      "name": "360资源",
+      "xmlUrl": "https://360zyzz.com/api.php/seaxml/vod/at/xml",
+      "jsonUrl": ""
+    },
+    {
+      "id": "741217aa87cc1465",
+      "name": "无尽资源",
+      "xmlUrl": "https://api.wujinapi.me/api.php/provide/vod/from/wjm3u8/at/xml/",
+      "jsonUrl": ""
+    }
+  ],
+  "parseUrl": "https://subojiexi.com/play/?url=",
+  "videoLogo": {
+    "enabled": true,
+    "url": "https://pan.2li.xyz/uploads/images/20260813171155_6a7d8a5ba5dd6.png",
+    "width": 120,
+    "height": 60,
+    "position": "top-left",
+    "size": "200x40"
+  },
+  "ads": [
+    {
+      "id": "bf085af2-2e58-4423-b48a-79b1109bba93",
+      "order": 1,
+      "imageUrl": "https://pan.2li.xyz/uploads/images/20260813171155_6a7d8a5ba5dd6.png",
+      "linkUrl": "https://pan.2li.xyz",
+      "startDate": "2026-12-01",
+      "endDate": "2027-12-01",
+      "duration": 5
+    }
+  ],
+  "admins": [
+    {
+      "id": "3f8f672b95eb5e05",
+      "username": "admin",
+      "password": "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9"
+    }
+  ],
+  "siteName": "我的视频站",
+  "siteIcon": "",
+  "siteUrl": "http://localhost:3000",
+  "contactEmail": "admin@example.com",
+  "beianNumber": "",
+  "copyright": "© 2026 My Video Site"
+}

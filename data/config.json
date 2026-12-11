@@ -1905,7 +1905,7 @@
         {
           "id": "71",
           "name": "伦理",
-          "on": true
+          "on": false
         },
         {
           "id": "72",
@@ -1951,7 +1951,7 @@
     },
     {
       "id": "b9e84fb7b8e30b93",
-      "name": "星夜资源站",
+      "name": "星夜资源",
       "xmlUrl": "https://xyezy.com/api.php/provide/vod/at/xml/",
       "jsonUrl": "",
       "channels": [
@@ -2800,6 +2800,20 @@
           "on": true
         }
       ]
+    },
+    {
+      "id": "628ecee2d7d339b2",
+      "name": "如意资源",
+      "xmlUrl": "https://cj.rycjapi.com/api.php/provide/vod/at/xml/",
+      "jsonUrl": "https://cj.rycjapi.com/api.php/provide/vod/?ac=list",
+      "channels": []
+    },
+    {
+      "id": "cc805fbb39434327",
+      "name": "未命名资源站",
+      "xmlUrl": "https://xyezy.com/api.php/provide/art/",
+      "jsonUrl": "",
+      "channels": []
     }
   ],
   "parseUrls": [
@@ -2815,7 +2829,12 @@
     "https://www.iqiyizyjx.com/?url=",
     "https://hd.iapijy.com/play?url=",
     "https://huyajx.com/play?url=",
-    "https://hhzyjiexi.com/play/?url="
+    "https://hhzyjiexi.com/play/?url=",
+    "https://ruyiplayer.com?url=",
+    "https://svip.xgzyplay.com/?url=",
+    "https://www.shankubf.com/m3u8/?url=",
+    "https://fuli.xyzybfq.com/?url=",
+    "https://xyzybfq.com/?url="
   ],
   "videoLogo": {
     "enabled": true,
@@ -2824,6 +2843,13 @@
     "height": 60,
     "position": "top-left",
     "size": "200x40"
+  },
+  "play": {
+    "autoNext": true,
+    "skipIntro": 0,
+    "skipOutro": 0,
+    "autoSkipIntro": false,
+    "autoSkipOutro": false
   },
   "ads": [
     {

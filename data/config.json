@@ -2,6 +2,7 @@
   "site": {
     "name": "而立资源云-视频搜索播放平台",
     "icon": "https://pan.2li.xyz/favicon.ico",
+    "defaultCover": "",
     "url": "http://192.168.1.119:3000",
     "email": "",
     "beian": "",
@@ -10,13 +11,13 @@
   },
   "notice": {
     "enabled": true,
-    "text": "本站资源均来自互联网，仅供个人学习交流；请勿相信视频中出现的广告，一定不要参与，挣钱不容易，切勿被骗。",
+    "text": "本站资源均来自互联网，仅供个人学习交流；请勿相信视频中出现的广告，一定不要参与，挣钱不容易，切勿被骗。视频的流畅度，决定于本地网速+视频源服务器的带宽。",
     "fontFamily": "",
     "fontSize": 14,
     "color": "",
     "bgColor": "",
     "speed": 18,
-    "blink": true,
+    "blinkMode": "rainbow",
     "linkUrl": "",
     "linkText": ""
   },
@@ -182,7 +183,8 @@
           "name": "短剧",
           "on": true
         }
-      ]
+      ],
+      "on": true
     },
     {
       "id": "a4da21f0-0137-4885-935b-ae4282272907",
@@ -410,7 +412,8 @@
           "name": "AI漫剧",
           "on": true
         }
-      ]
+      ],
+      "on": true
     },
     {
       "id": "55562096ceaddfd3",
@@ -718,14 +721,16 @@
           "name": "漫剧",
           "on": true
         }
-      ]
+      ],
+      "on": true
     },
     {
       "id": "8e2b61b061984021",
       "name": "红牛资源",
-      "xmlUrl": "https://www.hongniuzy2.com/api.php/provide/vod/at/xml/",
+      "xmlUrl": "http://www.hongniuzy2.com/api.php/provide/vod/at/xml/",
       "jsonUrl": "",
-      "channels": []
+      "channels": [],
+      "on": true
     },
     {
       "id": "e6aa3d66b5c60c37",
@@ -988,7 +993,8 @@
           "name": "成长逆袭",
           "on": true
         }
-      ]
+      ],
+      "on": true
     },
     {
       "id": "741217aa87cc1465",
@@ -1296,7 +1302,8 @@
           "name": "儿童儿歌",
           "on": true
         }
-      ]
+      ],
+      "on": true
     },
     {
       "id": "37d13b8962f5831b",
@@ -1664,7 +1671,8 @@
           "name": "AI漫剧",
           "on": true
         }
-      ]
+      ],
+      "on": true
     },
     {
       "id": "bada42b000a0de4d",
@@ -1947,13 +1955,14 @@
           "name": "Netflix自制剧",
           "on": true
         }
-      ]
+      ],
+      "on": true
     },
     {
       "id": "b9e84fb7b8e30b93",
       "name": "星夜资源",
-      "xmlUrl": "https://xyezy.com/api.php/provide/vod/at/xml/",
-      "jsonUrl": "",
+      "xmlUrl": "",
+      "jsonUrl": "https://xyezy.com/api.php/provide/vod/?ac=list",
       "channels": [
         {
           "id": "1",
@@ -2095,7 +2104,8 @@
           "name": "AI剧情",
           "on": false
         }
-      ]
+      ],
+      "on": true
     },
     {
       "id": "ded66f9a29012b49",
@@ -2323,7 +2333,8 @@
           "name": "AI漫剧",
           "on": true
         }
-      ]
+      ],
+      "on": true
     },
     {
       "id": "489817e374cb0518",
@@ -2551,7 +2562,8 @@
           "name": "AI漫剧",
           "on": true
         }
-      ]
+      ],
+      "on": true
     },
     {
       "id": "fa8a729c59e8e124",
@@ -2799,21 +2811,376 @@
           "name": "AI漫剧",
           "on": true
         }
-      ]
+      ],
+      "on": true
     },
     {
-      "id": "628ecee2d7d339b2",
-      "name": "如意资源",
-      "xmlUrl": "https://cj.rycjapi.com/api.php/provide/vod/at/xml/",
-      "jsonUrl": "https://cj.rycjapi.com/api.php/provide/vod/?ac=list",
-      "channels": []
+      "id": "86066c970a260686",
+      "name": "荐片P2P",
+      "xmlUrl": "",
+      "jsonUrl": "https://gitlab.com/fantaiying/ext/-/raw/main/drpy2.min.js",
+      "channels": [],
+      "on": true
     },
     {
-      "id": "cc805fbb39434327",
-      "name": "未命名资源站",
-      "xmlUrl": "https://xyezy.com/api.php/provide/art/",
+      "id": "d5088469e21eb5fd",
+      "name": "暴风",
+      "xmlUrl": "",
+      "jsonUrl": "https://bfzyapi.com/api.php/provide/vod",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "a11d52a34d341b0c",
+      "name": "IK",
+      "xmlUrl": "",
+      "jsonUrl": "https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "52370b26faf39223",
+      "name": "海外看(墙外)",
+      "xmlUrl": "",
+      "jsonUrl": "https://haiwaikan.com/api.php/provide/vod",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "cef67a7521e5fb25",
+      "name": "儿童┃启蒙",
+      "xmlUrl": "",
+      "jsonUrl": "https://ghp.ci/raw.githubusercontent.com/fantaiying7/EXT/refs/heads/main/drpy2.min.js",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "44f3c11d89937a71",
+      "name": "精品 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://www.jingpinx.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "f7c5f0218e938dcd",
+      "name": "souav | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://api.souavzy.vip/api.php/provide/vod/?ac=list",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "bb909d3ba1a8d74a",
+      "name": "美少女",
+      "xmlUrl": "https://www.msnii.com/api/xml.php",
       "jsonUrl": "",
-      "channels": []
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "c05f091ca3c0b0eb",
+      "name": "AV | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://api.souavzy.vip/api.php/provide/vod/at/json",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "b03d424b3ce49ed9",
+      "name": "大奶子 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://apidanaizi.com/api.php/provide/vod",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "20177481aece215d",
+      "name": "AIvin | 采集",
+      "xmlUrl": "http://lbapiby.com/api.php/provide/vod/at/xml",
+      "jsonUrl": "",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "db325de271975e3f",
+      "name": "色猫 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://caiji.semaozy.net/inc/apijson_vod.php",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "b76fb272b2aa5623",
+      "name": "色猫2 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://api.maozyapi.com/inc/apijson_vod.php",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "2ff2098439dd31cd",
+      "name": "沙鱼 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://shayuapi.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "9e4c907c768d31ee",
+      "name": "色播[js]",
+      "xmlUrl": "",
+      "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/js/dr_py/js/sebo.js",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "cd8ba2ed3eadf4ce",
+      "name": "lav",
+      "xmlUrl": "",
+      "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_lav.py",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "d8124648dbdf7170",
+      "name": "xhm",
+      "xmlUrl": "",
+      "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_Xhm.py",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "b5904290447b7c4d",
+      "name": "py_Phb",
+      "xmlUrl": "",
+      "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_Phb.py",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "5367f668ae01e53e",
+      "name": "推特",
+      "xmlUrl": "",
+      "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_推特.py",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "1f3a79a39d08732a",
+      "name": "麻豆 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://91md.me/api.php/provide/vod/",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "b5e53cc0a6bdcea3",
+      "name": "水机 | 采集",
+      "xmlUrl": "https://www.xrbsp.com/api/xml.php",
+      "jsonUrl": "",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "f8a00ba46840d05b",
+      "name": "香奶 | 采集",
+      "xmlUrl": "https://www.gdlsp.com/api/xml.php",
+      "jsonUrl": "",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "2da8be61feea919f",
+      "name": "松视3 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://api.sexnguon.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "5c9454de7301d966",
+      "name": "*抖阴 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://www.888dav.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "0b582dc7ad0da63f",
+      "name": "奥斯卡 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://aosikazy.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "2148a28de44fed4a",
+      "name": "白嫖 | 采集",
+      "xmlUrl": "https://www.kxgav.com/api/xml.php",
+      "jsonUrl": "",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "330cacc9eb3ddcc1",
+      "name": "花椒 | 采集",
+      "xmlUrl": "https://api.apilyzy.com/api.php/provide/vod/at/xml/",
+      "jsonUrl": "",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "09f8a0243d5a099d",
+      "name": "大地 | 采集",
+      "xmlUrl": "https://dadiapi.com/apple_m3u8.php",
+      "jsonUrl": "",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "c71f75023d04a99a",
+      "name": "番号 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "http://fhapi9.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "ed2f210067f89d19",
+      "name": "易看 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://api.yikanapi.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "fe415b18d3fb3d6a",
+      "name": "湿妹 | 采集",
+      "xmlUrl": "http://www.afasu.com/api/xml.php",
+      "jsonUrl": "",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "5398ef5f7766200d",
+      "name": "奶茶 | 采集",
+      "xmlUrl": "https://caiji.naichaapi.com/inc/api.php",
+      "jsonUrl": "",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "afddbc50604aa957",
+      "name": "辣椒 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://apilj.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "dad603c81cf02c98",
+      "name": "AV | 采集",
+      "xmlUrl": "https://www.pgxdy.com/api/xml.php",
+      "jsonUrl": "",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "1dfa9e2847a05483",
+      "name": "奶香 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://naixxzy.com/api.php/provide/vod/",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "00579943fabe5670",
+      "name": "155 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://155api.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "b9f2e9c300875023",
+      "name": "鸡坤 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://jkunzyapi.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "463fef339bd515e1",
+      "name": "乐播 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://lbapi9.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "cf068a3aa62a1b23",
+      "name": "滴滴 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://api.ddapi.cc/api.php/provide/vod/",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "e1592d21dca5a960",
+      "name": "探探 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://apittzy.com/api.php/provide/vod/",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "91e8cfc11f4cf2d9",
+      "name": "玉兔 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://apiyutu.com/api.php/provide/vod/",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "fb87b89b741acaa6",
+      "name": "森林 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://slapibf.com/api.php/provide/vod/",
+      "channels": [],
+      "on": false
+    },
+    {
+      "id": "b23e90b0d7e8a7f4",
+      "name": "芒果 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://mgzyz1.com/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "bcb1849ea6acd614",
+      "name": "523 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://523zyw.me/inc/apijson_vod.php",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "480eb69706069f56",
+      "name": "火速 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://api.huosuapi.cc/api.php/provide/vod/",
+      "channels": [],
+      "on": true
+    },
+    {
+      "id": "d65b94113b746568",
+      "name": "嘿嘿 | 采集",
+      "xmlUrl": "",
+      "jsonUrl": "https://api.heiapi.cc/api.php/provide/vod/",
+      "channels": [],
+      "on": false
     }
   ],
   "parseUrls": [
@@ -2834,8 +3201,136 @@
     "https://svip.xgzyplay.com/?url=",
     "https://www.shankubf.com/m3u8/?url=",
     "https://fuli.xyzybfq.com/?url=",
-    "https://xyzybfq.com/?url="
+    "https://xyzybfq.com/?url=",
+    "http://122.228.84.103:7777/api/?key=4Dk5tdayvY6NZufEMG&url=",
+    "http://110.42.7.182:880/api/?key=7e84f07dc78fbb3406d64a1ab7d966b3&url=",
+    "http://43.136.176.188:91/api/?key=4ef232e96172b0bda78d393c695fe7c4&url=",
+    "http://pan.qiaoji8.com/tvbox/neibu.php?url=",
+    "https://jiexi.souavzyw.top/m3u8/?url="
   ],
+  "liveSources": [
+    {
+      "id": "c556c600e8e06704",
+      "name": "虎牙一起看",
+      "url": "https://sub.ottiptv.cc/huyayqk.m3u",
+      "type": "m3u",
+      "on": true
+    },
+    {
+      "id": "84752d35c1f53825",
+      "name": "斗鱼一起看",
+      "url": "https://sub.ottiptv.cc/douyuyqk.m3u",
+      "type": "m3u",
+      "on": true
+    },
+    {
+      "id": "d1fc16ca4f917940",
+      "name": "YY轮播",
+      "url": "https://sub.ottiptv.cc/yylunbo.m3u",
+      "type": "m3u",
+      "on": true
+    },
+    {
+      "id": "2c8c0c94312c68aa",
+      "name": "全世界的电视台",
+      "url": "https://iptv-org.github.io/iptv/index.m3u",
+      "type": "m3u",
+      "on": true
+    },
+    {
+      "id": "acb1c4bc053c35b2",
+      "name": "IPTV",
+      "url": "https://guovin.github.io/iptv-api/result.m3u",
+      "type": "auto",
+      "on": true
+    }
+  ],
+  "speeds": {
+    "e187c893-2c84-4528-9251-82dbdde0bcf9": {
+      "level": "best",
+      "score": 90,
+      "latency": 247,
+      "speed": 912,
+      "at": 1796971778008
+    },
+    "a4da21f0-0137-4885-935b-ae4282272907": {
+      "level": "good",
+      "score": 86,
+      "latency": 229,
+      "speed": 386,
+      "at": 1796971780609
+    },
+    "55562096ceaddfd3": {
+      "level": "good",
+      "score": 76,
+      "latency": 449,
+      "speed": 137,
+      "at": 1796971783357
+    },
+    "8e2b61b061984021": {
+      "level": "mid",
+      "score": 57,
+      "latency": 788,
+      "speed": 55,
+      "at": 1796971785136
+    },
+    "e6aa3d66b5c60c37": {
+      "level": "good",
+      "score": 81,
+      "latency": 272,
+      "speed": 137,
+      "at": 1796971787122
+    },
+    "741217aa87cc1465": {
+      "level": "good",
+      "score": 81,
+      "latency": 276,
+      "speed": 241,
+      "at": 1796971789536
+    },
+    "37d13b8962f5831b": {
+      "level": "best",
+      "score": 91,
+      "latency": 178,
+      "speed": 416,
+      "at": 1796971791348
+    },
+    "bada42b000a0de4d": {
+      "level": "good",
+      "score": 86,
+      "latency": 369,
+      "speed": 381,
+      "at": 1796971793661
+    },
+    "ded66f9a29012b49": {
+      "level": "good",
+      "score": 87,
+      "latency": 93,
+      "speed": 128,
+      "at": 1796971796251
+    },
+    "489817e374cb0518": {
+      "level": "good",
+      "score": 86,
+      "latency": 229,
+      "speed": 305,
+      "at": 1796971798616
+    },
+    "fa8a729c59e8e124": {
+      "level": "best",
+      "score": 91,
+      "latency": 103,
+      "speed": 373,
+      "at": 1796971799428
+    },
+    "cc805fbb39434327": {
+      "level": "slow",
+      "score": 55,
+      "latency": 410,
+      "speed": 13,
+      "at": 1796971802256
+    }
+  },
   "videoLogo": {
     "enabled": true,
     "url": "https://pan.2li.xyz/favicon.ico",
@@ -2851,6 +3346,26 @@
     "autoSkipIntro": false,
     "autoSkipOutro": false
   },
+  "blockKeywords": [
+    "做爱",
+    "AV",
+    "探花",
+    "人妻",
+    "精液",
+    "啪啪",
+    "双飞",
+    "巨乳",
+    "3P",
+    "换妻",
+    "自慰",
+    "裸聊",
+    "楼凤",
+    "麻豆",
+    "糖心",
+    "口交",
+    "操",
+    "潮喷"
+  ],
   "ads": [
     {
       "id": "bf085af2-2e58-4423-b48a-79b1109bba93",

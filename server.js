@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const os = require('os');
 const { exec } = require('child_process');
 
 // 部分资源站使用自签名证书，关闭 TLS 严格校验以保证采集可用
@@ -24,8 +25,11 @@ const DATA_DIR = path.join(ROOT, 'data');
 const UPLOAD_DIR = path.join(ROOT, 'uploads');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
+/* 配置自动备份目录：每次写入配置前都会把旧版本留档，文件被覆盖或写坏时可在后台一键恢复 */
+const BACKUP_DIR = path.join(DATA_DIR, 'backup');
+const BACKUP_KEEP = 40;
 
-for (const d of [DATA_DIR, UPLOAD_DIR, PUBLIC_DIR]) {
+for (const d of [DATA_DIR, UPLOAD_DIR, PUBLIC_DIR, BACKUP_DIR]) {
   if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
 }
 
@@ -37,6 +41,174 @@ function rid() {
 
 function hash(s) {
   return crypto.createHash('sha256').update(String(s)).digest('hex');
+}
+
+/* 解析配置文件文本：容忍记事本写入的 BOM、多余的尾随逗号等常见问题，
+ * 避免因一点小瑕疵就把整份配置判为损坏而回退空配置 */
+function parseConfigText(text) {
+  let s = String(text == null ? '' : text);
+  if (s.charCodeAt(0) === 0xFEFF) s = s.slice(1);
+  s = s.replace(/^\uFEFF/, '');
+  if (!s.trim()) return null;
+  try {
+    return JSON.parse(s);
+  } catch (e) { /* 继续做容错修复 */ }
+  let t = s.replace(/,\s*([}\]])/g, '$1');
+  try { return JSON.parse(t); } catch (e) { return null; }
+}
+
+/* 原子写文件：先写临时文件再改名，避免中途断电 / 崩溃把配置写成半截 */
+function atomicWrite(file, text) {
+  const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
+  const fd = fs.openSync(tmp, 'w');
+  try {
+    fs.writeFileSync(fd, text, 'utf8');
+    try { fs.fsyncSync(fd); } catch (e) { /* 某些文件系统不支持，忽略 */ }
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, file);
+}
+
+function backupStamp() {
+  const d = new Date();
+  const p = (n, w) => String(n).padStart(w || 2, '0');
+  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' +
+    p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '-' + p(d.getMilliseconds(), 3);
+}
+
+/* 配置摘要：给后台备份列表展示，一眼能看出这份备份里有什么 */
+function configSummary(c) {
+  c = c || {};
+  const site = c.site || {};
+  const notice = c.notice || {};
+  return {
+    site: String(site.name || ''),
+    resources: Array.isArray(c.resources) ? c.resources.length : 0,
+    parseUrls: Array.isArray(c.parseUrls) ? c.parseUrls.length : (c.parseUrl ? 1 : 0),
+    ads: Array.isArray(c.ads) ? c.ads.length : 0,
+    blockKeywords: Array.isArray(c.blockKeywords) ? c.blockKeywords.length : 0,
+    admins: Array.isArray(c.admins) ? c.admins.length : 0,
+    notice: String(notice.text || '').slice(0, 24)
+  };
+}
+
+function backupDigest(text) {
+  return crypto.createHash('sha256').update(String(text == null ? '' : text)).digest('hex').slice(0, 16);
+}
+
+function listBackups() {
+  let files = [];
+  try { files = fs.readdirSync(BACKUP_DIR); } catch (e) { return []; }
+  const out = [];
+  for (const f of files) {
+    if (!/^config-.+\.json$/i.test(f)) continue;
+    const full = path.join(BACKUP_DIR, f);
+    let st = null;
+    try { st = fs.statSync(full); } catch (e) { continue; }
+    if (!st.isFile()) continue;
+    let summary = null;
+    try {
+      const data = parseConfigText(fs.readFileSync(full, 'utf8'));
+      summary = data ? configSummary(data) : null;
+    } catch (e) { summary = null; }
+    out.push({ file: f, size: st.size, mtime: st.mtimeMs || 0, summary: summary });
+  }
+  out.sort((a, b) => b.mtime - a.mtime);
+  return out;
+}
+
+function trimBackups() {
+  const list = listBackups();
+  for (let i = BACKUP_KEEP; i < list.length; i++) {
+    try { fs.unlinkSync(path.join(BACKUP_DIR, list[i].file)); } catch (e) { /* 忽略 */ }
+  }
+}
+
+/* 把当前 config.json 留档到备份目录；与最新一份内容相同则跳过，避免刷屏 */
+function backupCurrentConfig(force) {
+  let text = null;
+  try { text = fs.readFileSync(CONFIG_FILE, 'utf8'); } catch (e) { return null; }
+  if (!text.trim()) return null;
+  const digest = backupDigest(text);
+  if (!force) {
+    const list = listBackups();
+    if (list.length) {
+      try {
+        if (backupDigest(fs.readFileSync(path.join(BACKUP_DIR, list[0].file), 'utf8')) === digest) return null;
+      } catch (e) { /* 忽略 */ }
+    }
+  }
+  const name = 'config-' + backupStamp() + '.json';
+  try {
+    writeBackupFile(path.join(BACKUP_DIR, name), text);
+  } catch (e) { return null; }
+  trimBackups();
+  return name;
+}
+
+function writeBackupFile(full, text) {
+  atomicWrite(full, text);
+}
+
+/* 从最近到最早，找一份能正常解析的备份（用于原配置损坏时的自动恢复） */
+function latestValidBackup() {
+  for (const item of listBackups()) {
+    try {
+      const data = parseConfigText(fs.readFileSync(path.join(BACKUP_DIR, item.file), 'utf8'));
+      if (data && typeof data === 'object') return { file: item.file, data: data };
+    } catch (e) { /* 继续向前找 */ }
+  }
+  return null;
+}
+
+/* 判断一份配置是否「与全新默认模板一致」：核心内容（资源站、解析地址、直播源、广告、测速评级）全空、
+ * 站名仍是默认值、且管理员只有一个 admin。用于识别「升级覆盖把配置文件换成了默认模板」的事故；
+ * 用户自己改过站名、或加过内容后再清空，不会被误判。 */
+function looksLikeDefaultTemplate(c) {
+  if (!c || typeof c !== 'object') return false;
+  let core = 0;
+  core += Array.isArray(c.resources) ? c.resources.length : 0;
+  core += Array.isArray(c.parseUrls) ? c.parseUrls.length : 0;
+  core += Array.isArray(c.liveSources) ? c.liveSources.length : 0;
+  core += Array.isArray(c.ads) ? c.ads.length : 0;
+  core += (c.speeds && typeof c.speeds === 'object') ? Object.keys(c.speeds).length : 0;
+  core += Array.isArray(c.blockKeywords) ? c.blockKeywords.length : 0;
+  if (core !== 0) return false;
+  const site = c.site || {};
+  if (String(site.name || '').trim() !== '视频搜索播放平台') return false;
+  const adm = Array.isArray(c.admins) ? c.admins : [];
+  if (adm.length !== 1 || adm[0].username !== 'admin') return false;
+  return true;
+}
+
+/* 配置「丰富度」评分：用于判断一份配置是全新空模板，还是用户真正配置过。
+ * 资源站权重最高，其次解析地址、直播源、广告、测速评级与公告内容。 */
+function configRichness(c) {
+  if (!c || typeof c !== 'object') return -1;
+  let n = 0;
+  n += (Array.isArray(c.resources) ? c.resources.length : 0) * 5;
+  n += (Array.isArray(c.parseUrls) ? c.parseUrls.length : 0) * 3;
+  n += (Array.isArray(c.liveSources) ? c.liveSources.length : 0) * 3;
+  n += (Array.isArray(c.ads) ? c.ads.length : 0) * 2;
+  n += (c.speeds && typeof c.speeds === 'object') ? Object.keys(c.speeds).length : 0;
+  n += (c.notice && c.notice.text) ? 1 : 0;
+  n += (Array.isArray(c.blockKeywords) && c.blockKeywords.length) ? 1 : 0;
+  return n;
+}
+
+/* 从备份里挑出「内容最完整」的一份（而不是最新一份），供覆盖事故后的自动恢复使用 */
+function richestBackup() {
+  let best = null;
+  for (const item of listBackups()) {
+    try {
+      const data = parseConfigText(fs.readFileSync(path.join(BACKUP_DIR, item.file), 'utf8'));
+      if (!data || typeof data !== 'object') continue;
+      const r = configRichness(data);
+      if (r >= 4 && (!best || r > best.richness)) best = { file: item.file, data: data, richness: r };
+    } catch (e) { /* 跳过这一份 */ }
+  }
+  return best;
 }
 
 function json(res, code, obj) {
@@ -75,13 +247,34 @@ function defaultConfig() {
     site: {
       name: '视频搜索播放平台',
       icon: '',
+      /* 默认封面：资源站没有提供封面图片时，前台用这张图代替 */
+      defaultCover: '',
       url: '',
       email: '',
       beian: '',
-      copyright: '© ' + year + ' 视频搜索播放平台 版权所有'
+      copyright: '© ' + year + ' 视频搜索播放平台 版权所有',
+      disclaimer: '本站为视频搜索播放平台，一切资源均采集于互联网，本站不存储、制作、上传等任何视频资源。'
+    },
+    /* 滚动公告栏：在视频播放页展示，可配置内容、字体、颜色、速度、闪烁与超链接 */
+    notice: {
+      enabled: false,
+      text: '',
+      fontFamily: '',
+      fontSize: 14,
+      color: '',
+      bgColor: '',
+      speed: 18,
+      blinkMode: '',
+      linkUrl: '',
+      linkText: ''
     },
     resources: [],
     parseUrls: [],
+    /* 直播源：TVBox 的 lives，或手工填写的 m3u / txt 频道列表，前台「直播」页签据此展示 */
+    liveSources: [],
+    /* 资源站测速评级：{ 资源站id: { level, score, latency, speed, at } }
+     * 前台据此给搜索结果里的资源名称着色，并让播放页默认选中速度最好的资源站 */
+    speeds: {},
     videoLogo: {
       enabled: false,
       url: '',
@@ -89,6 +282,17 @@ function defaultConfig() {
       height: 60,
       position: 'top-right'
     },
+    /* 播放设置：播完自动下一集、跳过片头 / 片尾（时间单位为秒） */
+    play: {
+      autoNext: true,
+      skipIntro: 0,
+      skipOutro: 0,
+      autoSkipIntro: false,
+      autoSkipOutro: false
+    },
+    /* 搜索关键词屏蔽：管理员在「视频设置」里配置，每行一个词。
+     * 前台搜索词命中则不请求资源站并给出提示；结果片名命中这些词的条目也会被过滤掉。 */
+    blockKeywords: [],
     ads: [],
     admins: [{ id: rid(), username: 'admin', password: hash('admin123') }]
   };
@@ -98,6 +302,9 @@ function normalizeConfig(c) {
   const d = defaultConfig();
   const out = Object.assign({}, d, c || {});
   out.site = Object.assign({}, d.site, c && c.site ? c.site : {});
+  out.notice = normalizeNotice(c && c.notice);
+  out.play = normalizePlay(c && c.play);
+  out.blockKeywords = normalizeBlockKeywords(c && c.blockKeywords);
   out.videoLogo = Object.assign({}, d.videoLogo, c && c.videoLogo ? c.videoLogo : {});
   out.resources = Array.isArray(c && c.resources) ? c.resources.map(normalizeResource) : [];
   out.ads = Array.isArray(c && c.ads) ? c.ads.map(normalizeAd) : [];
@@ -105,6 +312,10 @@ function normalizeConfig(c) {
     ? c.admins.map(normalizeAdmin).filter((a) => a.username)
     : d.admins;
   out.parseUrls = normalizeParseUrls(c && c.parseUrls, c && c.parseUrl);
+  out.speeds = normalizeSpeeds(c && c.speeds);
+  out.liveSources = Array.isArray(c && c.liveSources)
+    ? c.liveSources.map(normalizeLiveSource).filter((r) => r.url)
+    : [];
   delete out.parseUrl;   // 兼容旧版单条 parseUrl，统一改用 parseUrls 数组
   return out;
 }
@@ -118,6 +329,70 @@ function normalizeParseUrls(arr, legacy) {
   return list.map((u) => String(u == null ? '' : u).trim()).filter(Boolean);
 }
 
+/* 搜索关键词屏蔽：每行一个词，也支持中英文逗号、顿号、分号分隔；自动去空、去重（忽略大小写） */
+function normalizeBlockKeywords(arr) {
+  let list = [];
+  if (Array.isArray(arr)) list = arr;
+  else if (typeof arr === 'string') list = arr.split(/[\n\r,，、;；]+/);
+  const out = [];
+  for (const it of list) {
+    const s = String(it == null ? '' : it).trim();
+    if (!s) continue;
+    const low = s.toLowerCase();
+    if (out.some((x) => x.toLowerCase() === low)) continue;
+    out.push(s);
+  }
+  return out.slice(0, 500);
+}
+
+/* 文本是否命中屏蔽词（大小写不敏感）：搜索词命中则不搜，结果片名命中则过滤掉 */
+function blockedBy(list, text) {
+  const t = String(text == null ? '' : text).toLowerCase();
+  if (!t || !Array.isArray(list) || !list.length) return false;
+  for (const k of list) {
+    if (k && t.indexOf(String(k).toLowerCase()) >= 0) return true;
+  }
+  return false;
+}
+
+/* 滚动公告栏闪烁效果：不闪 / 黑白 / 红黄 / 红蓝 / 红蓝黄 / 七彩虹色 */
+const BLINK_MODES = ['', 'mono', 'ry', 'rb', 'ryb', 'rainbow'];
+function normBlinkMode(v) {
+  const s = String(v == null ? '' : v).trim();
+  return BLINK_MODES.indexOf(s) >= 0 ? s : '';
+}
+
+/* 滚动公告栏配置：内容、字体、颜色、速度、闪烁、超链接 */
+function normalizeNotice(n) {
+  n = n || {};
+  return {
+    enabled: !!n.enabled,
+    text: String(n.text == null ? '' : n.text).trim(),
+    fontFamily: String(n.fontFamily == null ? '' : n.fontFamily).trim(),
+    fontSize: Math.min(48, Math.max(10, Number(n.fontSize) || 14)),
+    color: String(n.color == null ? '' : n.color).trim(),
+    bgColor: String(n.bgColor == null ? '' : n.bgColor).trim(),
+    speed: Math.min(600, Math.max(1, Number(n.speed) || 18)),
+    /* 兼容旧版布尔 blink：true 视作「黑白闪烁」 */
+    blinkMode: normBlinkMode(n.blinkMode != null ? n.blinkMode : (n.blink ? 'mono' : '')),
+    linkUrl: String(n.linkUrl == null ? '' : n.linkUrl).trim(),
+    linkText: String(n.linkText == null ? '' : n.linkText).trim()
+  };
+}
+
+/* 播放设置：播完是否自动下一集、跳过片头 / 片尾的默认秒数与自动跳过开关 */
+function normalizePlay(p) {
+  p = p || {};
+  const sec = (v) => Math.min(3600, Math.max(0, Math.round(Number(v) || 0)));
+  return {
+    autoNext: p.autoNext == null ? true : !!p.autoNext,
+    skipIntro: sec(p.skipIntro),
+    skipOutro: sec(p.skipOutro),
+    autoSkipIntro: !!p.autoSkipIntro,
+    autoSkipOutro: !!p.autoSkipOutro
+  };
+}
+
 /* 资源站频道（分类）配置：每项 { id, name, on }，on 为 false 时不参与前台搜索 */
 function normalizeChannels(arr) {
   if (!Array.isArray(arr)) return [];
@@ -126,6 +401,27 @@ function normalizeChannels(arr) {
     name: String(c && c.name ? c.name : '').trim() || '未命名频道',
     on: !!(c && c.on)
   }));
+}
+
+/* 资源站测速等级：best 优秀 / good 良好 / mid 一般 / slow 偏慢（没测过的资源站不记录） */
+const SPEED_LEVELS = ['best', 'good', 'mid', 'slow'];
+
+function normalizeSpeeds(obj) {
+  const out = {};
+  if (!obj || typeof obj !== 'object') return out;
+  for (const k of Object.keys(obj)) {
+    const v = obj[k] || {};
+    const level = String(v.level || '');
+    if (SPEED_LEVELS.indexOf(level) === -1) continue;
+    out[String(k)] = {
+      level: level,
+      score: Math.max(0, Math.min(100, Math.round(Number(v.score) || 0))),
+      latency: Math.max(0, Math.round(Number(v.latency) || 0)),
+      speed: Math.max(0, Math.round(Number(v.speed) || 0)),
+      at: Number(v.at) || 0
+    };
+  }
+  return out;
 }
 
 function isHashedPwd(p) {
@@ -147,7 +443,30 @@ function normalizeResource(r) {
     name: String(r.name || '').trim() || '未命名资源站',
     xmlUrl: String(r.xmlUrl || '').trim(),
     jsonUrl: String(r.jsonUrl || '').trim(),
-    channels: normalizeChannels(r.channels)
+    channels: normalizeChannels(r.channels),
+    /* 是否启用：取消勾选后前台搜索与首页推荐不再请求该资源站（TVBox 导入的站默认启用） */
+    on: r.on == null ? true : !!r.on
+  };
+}
+
+/* 取配置里「已启用」的资源站，前台搜索与首页推荐只用这些 */
+function enabledResources(cfg) {
+  return (cfg && Array.isArray(cfg.resources) ? cfg.resources : []).filter((r) => r.on !== false);
+}
+
+/* 直播源配置：{ id, name, url, type, on }
+ * type 可选 auto（自动判断）/ m3u / txt / single（地址本身就是一条直播流） */
+const LIVE_TYPES = ['auto', 'm3u', 'txt', 'single'];
+
+function normalizeLiveSource(r) {
+  r = r || {};
+  const t = String(r.type || '').toLowerCase();
+  return {
+    id: r.id || rid(),
+    name: String(r.name || '').trim() || '未命名直播源',
+    url: String(r.url || '').trim(),
+    type: LIVE_TYPES.indexOf(t) >= 0 ? t : 'auto',
+    on: r.on == null ? true : !!r.on
   };
 }
 
@@ -166,15 +485,74 @@ function normalizeAd(a) {
 
 let configCache = null;
 
+/* 搜索结果短时缓存：同一关键词在有效期内直接复用，不必重复打各资源站接口，
+ * 明显加快重复搜索与返回首页后的再次展示；资源站或频道配置变更时会自动清空。 */
+const searchCache = new Map();
+const SEARCH_CACHE_TTL = 60 * 1000;
+
+function cacheGet(key) {
+  const hit = searchCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.t > SEARCH_CACHE_TTL) { searchCache.delete(key); return null; }
+  return hit.v;
+}
+
+function cacheSet(key, v) {
+  searchCache.set(key, { t: Date.now(), v: v });
+  while (searchCache.size > 300) searchCache.delete(searchCache.keys().next().value);
+}
+
+function clearCache() { searchCache.clear(); }
+
 function getConfig() {
   if (configCache) return configCache;
   let needSave = false;
-  try {
-    const raw = fs.readFileSync(CONFIG_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
+  let parsed = null;
+  let exists = false;
+  try { exists = fs.existsSync(CONFIG_FILE); } catch (e) { exists = false; }
+  if (!exists) {
+    /* 配置文件不见了（被误删，或升级时整个目录被覆盖）：先从备份里找回一份内容完整的配置，
+     * 不要直接落成空的默认配置，避免用户以为「数据全没了」 */
+    const rec0 = latestValidBackup();
+    if (rec0 && configRichness(rec0.data) > 0) {
+      console.log('[配置] 未找到 data/config.json，已自动从备份恢复：' + rec0.file);
+      parsed = rec0.data;
+      needSave = true;   /* 恢复出来的配置必须立刻落盘，否则每次启动都要重新找一遍 */
+    }
+  }
+  if (exists) {
+    let raw = null;
+    try { raw = fs.readFileSync(CONFIG_FILE, 'utf8'); } catch (e) { raw = null; }
+    if (raw != null) parsed = parseConfigText(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      /* 读不出配置：把坏文件改名留证，再从最近的备份自动恢复，绝不直接覆盖用户数据 */
+      const corrupt = path.join(DATA_DIR, 'config.corrupt-' + backupStamp() + '.json');
+      try { if (raw != null && String(raw).trim()) fs.writeFileSync(corrupt, raw, 'utf8'); } catch (e) { /* 忽略 */ }
+      try { fs.unlinkSync(CONFIG_FILE); } catch (e) { /* 忽略 */ }
+      const rec = latestValidBackup();
+      if (rec) {
+        console.log('[配置] 原配置文件损坏，已自动从备份恢复：' + rec.file);
+        parsed = rec.data;
+      } else {
+        console.log('[配置] 原配置文件损坏且没有可用备份，已改用默认配置；损坏文件留档于 data/' + path.basename(corrupt));
+      }
+      needSave = true;
+    }
+  }
+  if (parsed) {
+    /* 覆盖事故兜底：若当前配置已是「全新空模板」，而备份目录里有更完整的配置，
+     * 自动从最完整的一份备份找回，避免升级覆盖导致资源站 / 管理员 / 广告一起丢失 */
+    if (looksLikeDefaultTemplate(parsed)) {
+      const rich = richestBackup();
+      if (rich) {
+        console.log('[配置] 检测到当前配置为空模板，已自动从备份恢复：' + rich.file);
+        parsed = rich.data;
+        needSave = true;   /* 同上：找回的配置立即写回磁盘 */
+      }
+    }
     configCache = normalizeConfig(parsed);
     if (JSON.stringify(parsed) !== JSON.stringify(configCache)) needSave = true;
-  } catch (e) {
+  } else {
     configCache = defaultConfig();
     needSave = true;
   }
@@ -184,8 +562,157 @@ function getConfig() {
 
 function saveConfig(c) {
   configCache = normalizeConfig(c);
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(configCache, null, 2), 'utf8');
+  const text = JSON.stringify(configCache, null, 2);
+  /* 覆盖前先把旧版本留档，任何一次改动都能回溯 */
+  try { backupCurrentConfig(false); } catch (e) { /* 忽略 */ }
+  atomicWrite(CONFIG_FILE, text);
+  clearCache();
   return configCache;
+}
+
+/* ------------------------- 授权注册（一机一码 + 30 天试用） ------------------------- */
+
+const LICENSE_FILE = path.join(DATA_DIR, 'license.json');
+const LICENSE_BAK = path.join(DATA_DIR, '.license.bak');
+/* 授权密钥：与「注册机」中的 SECRET 严格保持一致，请勿外泄或修改 */
+const LICENSE_SECRET = 'VSP-LIC-6f3a91c05d7b42e8a1f6c9d04b7e2f83-2026';
+const TRIAL_DAYS = 30;
+const LIC_B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/* 生成机器码：取主机名、CPU 型号、网卡 MAC、系统与架构，哈希后取 16 位
+ * 同一台机器上稳定不变，换机器即变化，由此实现「一机一码」 */
+function machineId() {
+  const cpus = os.cpus() || [];
+  const cpu = (cpus[0] && cpus[0].model) || '';
+  const macs = [];
+  const nis = os.networkInterfaces();
+  for (const name of Object.keys(nis)) {
+    for (const ni of (nis[name] || [])) {
+      if (!ni.internal && ni.mac && ni.mac !== '00:00:00:00:00:00') macs.push(ni.mac.toLowerCase());
+    }
+  }
+  macs.sort();
+  const raw = [os.hostname(), cpu, macs[0] || '', os.platform(), os.arch()].join('|');
+  const h = crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16).toUpperCase();
+  return h.match(/.{4}/g).join('-');
+}
+
+function licBase32(buf) {
+  let out = '';
+  let bits = 0;
+  let value = 0;
+  for (let i = 0; i < buf.length; i++) {
+    value = (value << 8) | buf[i];
+    bits += 8;
+    while (bits >= 5) {
+      out += LIC_B32[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += LIC_B32[(value << (5 - bits)) & 31];
+  return out;
+}
+
+/* 归一化：去分隔符、统一大写，并把容易看错的 O/I/L 修正回来 */
+function licNormalize(s) {
+  return String(s || '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
+}
+
+/* 由机器码推导注册码：与注册机完全相同的算法，注册码只对这台机器有效 */
+function licenseCode(mid) {
+  const mac = crypto.createHmac('sha256', LICENSE_SECRET).update(licNormalize(mid)).digest();
+  return licBase32(mac).slice(0, 20).match(/.{5}/g).join('-');
+}
+
+/* 授权文件签名：防止手工改写安装时间或注册码 */
+function licSign(rec) {
+  return crypto.createHmac('sha256', LICENSE_SECRET + '#sig')
+    .update([rec.mid, rec.installAt, rec.code, rec.lastSeen].join('|')).digest('hex');
+}
+
+let licenseCache = null;
+
+function loadLicense() {
+  if (licenseCache) return licenseCache;
+  const mid = machineId();
+  const now = Date.now();
+  let best = null;
+  for (const f of [LICENSE_FILE, LICENSE_BAK]) {
+    let item = null;
+    try {
+      const o = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (o && o.mid === mid && o.sig === licSign(o)) {
+        item = { installAt: o.installAt || now, code: o.code || '', activatedAt: o.activatedAt || 0, lastSeen: o.lastSeen || 0 };
+      } else {
+        /* 内容被改写或来自其它机器：一律以文件自身时间为准，防止删档重算试用期 */
+        item = { installAt: fs.statSync(f).mtimeMs || now, code: '', activatedAt: 0, lastSeen: 0 };
+      }
+    } catch (e) { item = null; }
+    if (!item) continue;
+    if (!best) best = item;
+    else {
+      if (item.installAt < best.installAt) best.installAt = item.installAt;
+      if (item.lastSeen > best.lastSeen) best.lastSeen = item.lastSeen;
+    }
+  }
+  if (!best) best = { installAt: now, code: '', activatedAt: 0, lastSeen: 0 };
+  best.lastSeen = Math.max(best.lastSeen, now);
+  licenseCache = best;
+  saveLicense();
+  return licenseCache;
+}
+
+function saveLicense() {
+  const lic = licenseCache;
+  if (!lic) return;
+  const rec = {
+    mid: machineId(),
+    installAt: lic.installAt,
+    code: lic.code || '',
+    activatedAt: lic.activatedAt || 0,
+    lastSeen: lic.lastSeen || 0
+  };
+  rec.sig = licSign(rec);
+  const text = JSON.stringify(rec, null, 2);
+  try { fs.writeFileSync(LICENSE_FILE, text, 'utf8'); } catch (e) { /* 忽略 */ }
+  try { fs.writeFileSync(LICENSE_BAK, text, 'utf8'); } catch (e) { /* 忽略 */ }
+}
+
+function licenseStatus() {
+  const mid = machineId();
+  const lic = loadLicense();
+  const now = Date.now();
+  /* 取「当前时间」与「见过的最大时间」中较晚者，避免把系统时间调早来延长试用 */
+  const effNow = Math.max(now, lic.lastSeen || 0);
+  const activated = !!(lic.code && licNormalize(lic.code) === licNormalize(licenseCode(mid)));
+  const trialEnd = (lic.installAt || now) + TRIAL_DAYS * 86400000;
+  const leftMs = trialEnd - effNow;
+  const expired = !activated && leftMs <= 0;
+  return {
+    machineId: mid,
+    activated,
+    activatedAt: lic.activatedAt || 0,
+    installAt: lic.installAt || now,
+    trialDays: TRIAL_DAYS,
+    trialEnd,
+    daysLeft: Math.max(0, Math.ceil(leftMs / 86400000)),
+    expired,
+    usable: activated || !expired
+  };
+}
+
+function activateCode(code) {
+  const mid = machineId();
+  const clean = licNormalize(code);
+  if (!clean) return { ok: false, error: '请输入注册码' };
+  if (clean !== licNormalize(licenseCode(mid))) {
+    return { ok: false, error: '注册码无效，请核对机器码后重新获取注册码' };
+  }
+  const lic = loadLicense();
+  lic.code = String(code).toUpperCase().replace(/\s+/g, '');
+  lic.activatedAt = Date.now();
+  saveLicense();
+  return { ok: true, status: licenseStatus() };
 }
 
 /* ------------------------- 登录令牌 ------------------------- */
@@ -223,7 +750,7 @@ function buildApi(base, params) {
 
 async function httpGet(url, timeout) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeout || 12000);
+  const timer = setTimeout(() => ctrl.abort(), timeout || 9000);
   try {
     const r = await fetch(url, {
       signal: ctrl.signal,
@@ -261,6 +788,18 @@ function fixUrl(u) {
   let s = String(u || '').trim();
   if (/^\/\//.test(s)) s = 'https:' + s;
   return s;
+}
+
+/* 视频简介清理：资源站的简介常带 HTML 标签与转义实体，这里转成纯文本并压掉多余空白 */
+function cleanDesc(s) {
+  let t = stripCdata(s);
+  t = String(t).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n').replace(/<[^>]*>/g, '');
+  t = t.replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&#0?39;/gi, "'").replace(/&#x27;/gi, "'")
+    .replace(/&amp;/gi, '&');
+  t = t.replace(/[ \t\r\u3000]+/g, ' ').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
+  if (t.length > 800) t = t.slice(0, 800) + '…';
+  return t;
 }
 
 /* 解析播放串：$$$ 分隔多条线路，线路内 # 分隔剧集
@@ -314,6 +853,7 @@ function toItem(o) {
     year: String(o.year || '').trim(),
     area: String(o.area || '').trim(),
     note: String(o.note || '').trim(),
+    desc: cleanDesc(o.desc),
     playFrom: String(o.playFrom || '').trim(),
     lines: parseLines(o.playUrl, o.playFrom)
   };
@@ -336,6 +876,7 @@ function parseJsonList(text) {
     year: v.vod_year,
     area: v.vod_area,
     note: v.vod_remarks || v.vod_note || '',
+    desc: v.vod_content || v.vod_blurb || v.vod_des || '',
     playUrl: v.vod_play_url,
     playFrom: v.vod_play_from
   }));
@@ -395,6 +936,7 @@ function parseXmlList(xml) {
       year: one('year'),
       area: one('area'),
       note: one('note'),
+      desc: one('content') || one('des') || one('blurb'),
       playUrl: playUrl,
       playFrom: playFrom
     }));
@@ -431,19 +973,30 @@ async function searchOneResource(resource, wd) {
   if (resource.xmlUrl) apis.push({ type: 'xml', url: resource.xmlUrl });
   if (!apis.length) throw new Error('未配置采集接口地址');
 
-  let lastErr = null;
-  for (const api of apis) {
-    try {
-      const apiUrl = buildApi(api.url, { ac: 'videolist', wd: wd });
-      const text = await httpGet(apiUrl);
-      const list = autoParseList(text);
-      if (list.length) return list;
-      lastErr = new Error('接口未返回数据');
-    } catch (e) {
-      lastErr = e;
+  /* 多个接口并行请求，谁先返回有效数据就用谁：
+   * 避免“JSON 接口慢慢超时后，才回头去试 XML 地址”把整体搜索拖慢。 */
+  return await new Promise((resolve, reject) => {
+    let pending = apis.length;
+    let lastErr = null;
+    let done = false;
+    for (const api of apis) {
+      (async () => {
+        try {
+          const apiUrl = buildApi(api.url, { ac: 'videolist', wd: wd });
+          const text = await httpGet(apiUrl, 7000);
+          const list = autoParseList(text);
+          if (done) return;
+          if (list.length) { done = true; resolve(list); return; }
+          lastErr = new Error('接口未返回数据');
+        } catch (e) {
+          if (!done) lastErr = e;
+        } finally {
+          pending -= 1;
+          if (pending <= 0 && !done) { done = true; reject(lastErr || new Error('采集失败')); }
+        }
+      })();
     }
-  }
-  throw lastErr || new Error('采集失败');
+  });
 }
 
 /* ------------------- 资源站频道（分类）识别 -------------------
@@ -542,25 +1095,90 @@ function normTitle(s) {
     .toLowerCase();
 }
 
-async function doSearch(wd) {
+/* 搜索主流程。onStep 可选：每完成一个资源站就回调一次，用于前台显示搜索进度。
+ * 结果做 60 秒短时缓存，重复搜索或返回首页再次展示时可直接复用，明显更快。 */
+async function doSearch(wd, onStep) {
   const cfg = getConfig();
+  /* 搜索词命中屏蔽词：直接返回空结果，不去请求任何资源站 */
+  if (blockedBy(cfg.blockKeywords, wd)) {
+    if (onStep) onStep({ done: 1, total: 1, name: '', count: 0, blocked: true });
+    return { list: [], errors: [], blocked: true };
+  }
+  const res = enabledResources(cfg);
   if (!cfg.resources.length) {
     throw new Error('后台还没有配置资源站，请先进入「资源及解析」添加采集接口');
   }
-  const jobs = cfg.resources.map(async (r) => {
+  if (!res.length) {
+    throw new Error('后台所有资源站都处于停用状态，请到「资源及解析 → 视频站列表」勾选启用至少一个资源站');
+  }
+  const ck = 's:' + normTitle(wd);
+  const cached = cacheGet(ck);
+  if (cached) {
+    if (onStep) onStep({ done: res.length, total: res.length, name: '', count: cached.list.length, cached: true });
+    return cached;
+  }
+
+  const total = res.length;
+  let done = 0;
+  const jobs = res.map(async (r) => {
+    let list = [];
+    let err = null;
     try {
       const raw = await searchOneResource(r, wd);
-      return { r, list: raw.filter((it) => passChannels(it, r)), err: null };
+      list = raw.filter((it) => passChannels(it, r) && !blockedBy(cfg.blockKeywords, it.name));
+    } catch (e) {
+      err = e.message;
+    }
+    done += 1;
+    if (onStep) onStep({ done: done, total: total, name: r.name, count: list.length, error: err });
+    return { r: r, list: list, err: err };
+  });
+  const settled = await Promise.all(jobs);
+  const out = { list: buildGroups(settled), errors: collectErrors(settled) };
+  cacheSet(ck, out);
+  return out;
+}
+
+/* 并发查询所有资源站的最新发布资源（不带关键词即取各站最新列表），用于首页未搜索时的推荐 */
+async function fetchLatest() {
+  const cfg = getConfig();
+  const res = enabledResources(cfg);
+  if (!cfg.resources.length) {
+    throw new Error('后台还没有配置资源站，请先进入「资源及解析」添加采集接口');
+  }
+  if (!res.length) {
+    throw new Error('后台所有资源站都处于停用状态，请到「资源及解析 → 视频站列表」勾选启用至少一个资源站');
+  }
+  const cached = cacheGet('latest');
+  if (cached) return cached;
+
+  const jobs = res.map(async (r) => {
+    try {
+      const raw = await searchOneResource(r, '');
+      return { r, list: raw.slice(0, 30).filter((it) => passChannels(it, r) && !blockedBy(cfg.blockKeywords, it.name)), err: null };
     } catch (e) {
       return { r, list: [], err: e.message };
     }
   });
   const settled = await Promise.all(jobs);
+  const out = { list: buildGroups(settled) };
+  cacheSet('latest', out);
+  return out;
+}
 
-  const map = new Map();
+function collectErrors(settled) {
   const errors = [];
   for (const s of settled) {
     if (s.err) errors.push(s.r.name + '：' + s.err);
+  }
+  return errors;
+}
+
+/* 把各资源站的返回按片名聚合：同一部片子的多个播放源合并到一条，
+ * 每条都带上所有有资源的资源名称（后台搜索与首页推荐共用此逻辑） */
+function buildGroups(settled) {
+  const map = new Map();
+  for (const s of settled) {
     for (const it of s.list) {
       const key = normTitle(it.name);
       if (!key) continue;
@@ -574,6 +1192,7 @@ async function doSearch(wd) {
           year: '',
           area: '',
           note: '',
+          desc: '',
           sources: []
         };
         map.set(key, g);
@@ -583,6 +1202,7 @@ async function doSearch(wd) {
       if (!g.year && it.year) g.year = it.year;
       if (!g.area && it.area) g.area = it.area;
       if (!g.note && it.note) g.note = it.note;
+      if (!g.desc && it.desc) g.desc = it.desc;
       if (it.lines.length) {
         g.sources.push({
           sourceId: s.r.id,
@@ -595,9 +1215,7 @@ async function doSearch(wd) {
       }
     }
   }
-
-  const list = Array.from(map.values()).filter((g) => g.sources.length > 0);
-  return { list, errors };
+  return Array.from(map.values()).filter((g) => g.sources.length > 0);
 }
 
 /* ------------------------- 上传解析 ------------------------- */
@@ -906,15 +1524,383 @@ function publicConfig() {
   const c = getConfig();
   return {
     site: c.site,
+    notice: c.notice,
     parseUrls: c.parseUrls,
     videoLogo: c.videoLogo,
+    play: c.play,
     ads: c.ads.filter(inAdDateRange).sort((a, b) => a.order - b.order),
-    sourceCount: c.resources.length
+    sourceCount: c.resources.filter((r) => r.on !== false).length,
+    resources: c.resources.filter((r) => r.on !== false).map((r) => ({ id: r.id, name: r.name })),
+    speeds: c.speeds,
+    /* 只把「已启用且有地址」的直播源报给前台，用于决定是否显示「直播」页签 */
+    liveSources: c.liveSources.filter((r) => r.on && r.url).map((r) => ({ id: r.id, name: r.name }))
   };
 }
 
+/* 列出本机可被局域网访问的 IPv4 地址，供前台生成「手机访问」二维码。
+ * 手机要和运行本服务的电脑处在同一个局域网（同一个路由器 / 同一个 WiFi）才能打开。 */
+function lanAddresses() {
+  const rank = (ip) => {
+    if (ip.indexOf('192.168.') === 0) return 0;   // 家用 / 办公最常见的网段，优先
+    if (ip.indexOf('10.') === 0) return 1;
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) return 2;
+    return 3;
+  };
+  const out = [];
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const ni of (nets[name] || [])) {
+      const isV4 = ni.family === 'IPv4' || ni.family === 4;
+      if (!isV4 || ni.internal) continue;
+      const ip = ni.address;
+      if (!ip || ip.indexOf('169.254.') === 0) continue;   // 无效的自分配地址
+      out.push({ name, address: ip, url: 'http://' + ip + ':' + PORT });
+    }
+  }
+  out.sort((a, b) => rank(a.address) - rank(b.address));
+  return out;
+}
+
+/* 生成指定大小的测速数据：内容随机，避免被压缩或缓存后测出虚高速度 */
+function speedBuffer(bytes) {
+  return crypto.randomBytes(bytes);
+}
+
+/* ------------------- 资源站测速 -------------------
+ * 测的是「运行本服务的这台机器到各个资源站」的响应速度与下载速度：
+ * 连续请求该资源站的采集接口若干次，统计首字节耗时（延迟）与整体吞吐（下载速度），
+ * 再折算成 优秀 / 良好 / 一般 / 偏慢 四个等级：前台据此给资源名称着色，
+ * 并让播放页默认选中等级最高的资源站作为播放源。 */
+
+async function probeOnce(url, timeout) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout || 12000);
+  const t0 = process.hrtime.bigint();
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+        'Accept': '*/*',
+        'Cache-Control': 'no-cache'
+      }
+    });
+    const ttfb = Number(process.hrtime.bigint() - t0) / 1e6;
+    const buf = await r.arrayBuffer();
+    const total = Number(process.hrtime.bigint() - t0) / 1e6;
+    return { ok: r.ok, status: r.status, ttfb: ttfb, total: total, bytes: buf.byteLength };
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('接口请求超时');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* 综合评级打分：延迟权重 55%、下载速度权重 45%
+ * 分数 >=88 优秀 / >=72 良好 / >=56 一般 / 其余偏慢 */
+function scoreSpeedLevel(latency, kbps) {
+  const ls = latency <= 200 ? 100 : latency <= 400 ? 90 : latency <= 700 ? 80
+    : latency <= 1000 ? 70 : latency <= 1500 ? 55 : latency <= 2500 ? 40 : 25;
+  const ss = kbps >= 1024 ? 100 : kbps >= 512 ? 90 : kbps >= 256 ? 80
+    : kbps >= 128 ? 70 : kbps >= 64 ? 55 : kbps >= 32 ? 40 : 25;
+  const score = Math.round(ls * 0.55 + ss * 0.45);
+  const level = score >= 88 ? 'best' : score >= 72 ? 'good' : score >= 56 ? 'mid' : 'slow';
+  return { score: score, level: level };
+}
+
+async function testResourceSpeed(resource) {
+  const base = resource.jsonUrl || resource.xmlUrl;
+  if (!base) throw new Error('未配置采集接口地址');
+  const apiUrl = buildApi(base, { ac: 'videolist' });
+  const ROUNDS = 5;
+  const lat = [];
+  let bytes = 0;
+  let ms = 0;
+  let ok = 0;
+  for (let i = 0; i < ROUNDS; i++) {
+    try {
+      const p = await probeOnce(apiUrl, 12000);
+      if (!p.ok) throw new Error('接口返回状态码 ' + p.status);
+      ok += 1;
+      bytes += p.bytes;
+      ms += p.total;
+      if (i > 0) lat.push(p.ttfb);   // 第一次请求含 DNS 与建连开销，只作参考
+    } catch (e) { /* 单次失败忽略，全部失败才报错 */ }
+  }
+  if (!ok) throw new Error('资源站无响应或请求超时');
+  lat.sort((a, b) => a - b);
+  const latency = lat.length ? lat[Math.floor(lat.length / 2)] : 0;
+  const speed = Math.max(1, Math.round(bytes / (ms / 1000) / 1024));   // 单位 KB/s
+  const g = scoreSpeedLevel(latency, speed);
+  return { latency: Math.round(latency), speed: speed, score: g.score, level: g.level };
+}
+
+/* ------------------- 直播源（TVBox lives / m3u / txt 频道列表） -------------------
+ * 三种形态都能识别：
+ *   1) m3u / m3u8 播放列表：#EXTINF 行描述频道与分组，紧随其后一行是播放地址；
+ *   2) txt 频道表：每行「频道名,播放地址」，用「分组名,#genre#」单独一行标记分组；
+ *   3) 地址本身就是一条直播流（TVBox 的 lives type=1）：直接当作单个频道。
+ * 拉到的频道按源缓存 30 分钟，避免每次打开直播页都重复拉取。 */
+
+const LIVE_CACHE_FILE = path.join(DATA_DIR, 'live-cache.json');
+const LIVE_CACHE_TTL = 30 * 60 * 1000;
+let liveCache = null;
+
+function loadLiveCache() {
+  if (liveCache) return liveCache;
+  try {
+    const o = JSON.parse(fs.readFileSync(LIVE_CACHE_FILE, 'utf8'));
+    liveCache = (o && typeof o === 'object') ? o : {};
+  } catch (e) { liveCache = {}; }
+  return liveCache;
+}
+
+function saveLiveCache() {
+  try { fs.writeFileSync(LIVE_CACHE_FILE, JSON.stringify(liveCache || {}), 'utf8'); } catch (e) { /* 忽略 */ }
+}
+
+/* 判断直播源类型：显式指定优先，否则按地址后缀推断 */
+function liveTypeOf(url, type) {
+  const t = String(type || '').toLowerCase();
+  if (t === 'm3u' || t === 'txt' || t === 'single') return t;
+  const u = String(url || '').toLowerCase().split(/[?#]/)[0];
+  if (/\.m3u8?$/.test(u)) return 'm3u';
+  if (/\.txt$/.test(u)) return 'txt';
+  return 'auto';
+}
+
+function parseLiveM3u(text) {
+  const out = [];
+  const lines = String(text || '').split(/\r?\n/);
+  let pending = null;
+  for (const raw of lines) {
+    const line = String(raw).trim();
+    if (!line) continue;
+    if (line.indexOf('#EXTINF') === 0) {
+      const info = line.slice(line.indexOf(':') >= 0 ? line.indexOf(':') + 1 : 0);
+      const comma = info.lastIndexOf(',');
+      const attrs = comma >= 0 ? info.slice(0, comma) : info;
+      const nm = comma >= 0 ? info.slice(comma + 1).trim() : '';
+      const g = (attrs.match(/group-title="([^"]*)"/i) || [])[1] || '';
+      const logo = (attrs.match(/tvg-logo="([^"]*)"/i) || [])[1] || '';
+      pending = { name: nm || '未命名频道', group: String(g).trim(), logo: String(logo).trim() };
+      continue;
+    }
+    if (line.charAt(0) === '#') continue;
+    if (pending) {
+      out.push({ name: pending.name, group: pending.group, logo: pending.logo, url: line });
+      pending = null;
+    }
+  }
+  return out;
+}
+
+function parseLiveTxt(text) {
+  const out = [];
+  let group = '';
+  const lines = String(text || '').split(/\r?\n/);
+  for (const raw of lines) {
+    const line = String(raw).trim();
+    if (!line || line.charAt(0) === '#') continue;
+    const idx = line.indexOf(',');
+    if (idx < 0) continue;
+    const name = line.slice(0, idx).trim();
+    const rest = line.slice(idx + 1).trim();
+    if (rest === '#genre#') { group = name; continue; }
+    if (!/^(https?|rtmp|rtsp):\/\//i.test(rest)) continue;
+    out.push({ name: name || '未命名频道', group: group, logo: '', url: rest });
+  }
+  return out;
+}
+
+function parseLiveText(text, type) {
+  const t = liveTypeOf('', type);
+  const raw = String(text || '');
+  if (t === 'm3u') return parseLiveM3u(raw);
+  if (t === 'txt') return parseLiveTxt(raw);
+  if (raw.indexOf('#EXTM3U') >= 0 || raw.indexOf('#EXTINF') >= 0) return parseLiveM3u(raw);
+  return parseLiveTxt(raw);
+}
+
+/* 取一个直播源的频道列表；正常走 30 分钟缓存，force 为 true 时强制重新拉取 */
+async function fetchLiveChannels(src, force) {
+  const cache = loadLiveCache();
+  const key = src.id || ('url:' + src.url);
+  const hit = cache[key];
+  if (!force && hit && Array.isArray(hit.channels) && (Date.now() - (hit.at || 0)) < LIVE_CACHE_TTL) {
+    return { channels: hit.channels, cached: true, at: hit.at || 0 };
+  }
+  let channels = [];
+  if (src.type === 'single') {
+    channels = [{ name: src.name || '直播频道', group: '', logo: '', url: src.url }];
+  } else {
+    const text = await httpGet(src.url, 20000);
+    channels = parseLiveText(text, src.type);
+    /* 地址本身就是一条直播流，也当成一个频道，避免只有一条流时列表为空 */
+    if (!channels.length && /\.(m3u8|mp4|flv|ts)($|[?#])/i.test(src.url)) {
+      channels = [{ name: src.name || '直播频道', group: '', logo: '', url: src.url }];
+    }
+  }
+  channels = channels.filter((c) => c.url).slice(0, 8000);
+  cache[key] = { at: Date.now(), channels: channels };
+  saveLiveCache();
+  return { channels: channels, cached: false, at: cache[key].at };
+}
+
+/* ------------------- TVBox 接口解析 -------------------
+ * TVBox 订阅返回一个 JSON，常见字段：
+ *   sites  —— 影视站：type 0 为 XML 采集、type 1 / 4 为 JSON 采集（苹果 CMS 规范）；
+ *             依赖 jar 包或内置规则的条目（api 不是 http 地址）在纯 Node 环境下无法运行，自动跳过并计数；
+ *   lives  —— 直播源：type 0 为 m3u / txt 频道列表，type 1 为单条直播流；
+ *   parses —— 解析接口：type 1 为「拼接式」解析地址（形如 https://jx.example.com/?url=）。
+ * 既可填写接口地址，也可把接口 JSON 整段粘贴进来，便于离线导入。 */
+
+async function loadTvboxObject(source) {
+  const s = String(source || '').trim();
+  if (!s) throw new Error('请填写 TVBox 接口地址，或直接粘贴接口 JSON 内容');
+  if (s.charAt(0) === '{' || s.charAt(0) === '[') {
+    try { return JSON.parse(s); } catch (e) { throw new Error('粘贴的内容不是合法 JSON'); }
+  }
+  if (!/^https?:\/\//i.test(s)) throw new Error('接口地址需以 http:// 或 https:// 开头');
+  let text = '';
+  try {
+    text = await httpGet(s, 20000);
+  } catch (e) {
+    throw new Error('接口请求失败：' + e.message);
+  }
+  try { return JSON.parse(text); } catch (e) { throw new Error('接口返回的不是合法 JSON（接口可能已失效，或内容需要先做 Base64 解码）'); }
+}
+
+function parseTvbox(obj) {
+  const out = { sites: [], parses: [], lives: [], skipped: 0 };
+  if (!obj || typeof obj !== 'object') return out;
+  const sites = Array.isArray(obj.sites) ? obj.sites : [];
+  for (const s of sites) {
+    if (!s || typeof s !== 'object') continue;
+    const api = String(s.api || '').trim();
+    const nm = String(s.name || s.key || '').trim();
+    if (!/^https?:\/\//i.test(api)) { out.skipped += 1; continue; }
+    if (Number(s.type) === 0) out.sites.push({ name: nm || '影视站', jsonUrl: '', xmlUrl: api });
+    else out.sites.push({ name: nm || '影视站', jsonUrl: api, xmlUrl: '' });
+  }
+  const parses = Array.isArray(obj.parses) ? obj.parses : [];
+  for (const p of parses) {
+    if (!p || typeof p !== 'object') continue;
+    if (Number(p.type) !== 1) continue;
+    let url = String(p.url || '').trim();
+    if (!/^https?:\/\//i.test(url)) continue;
+    if (url.indexOf('?') < 0) url += '?url=';
+    out.parses.push(url);
+  }
+  const lives = Array.isArray(obj.lives) ? obj.lives : [];
+  for (const l of lives) {
+    if (!l || typeof l !== 'object') continue;
+    const url = String(l.url || '').trim();
+    if (!/^(https?|rtmp|rtsp):\/\//i.test(url)) { out.skipped += 1; continue; }
+    const nm = String(l.name || l.key || '').trim() || '直播源';
+    out.lives.push({ name: nm, url: url, type: Number(l.type) === 0 ? liveTypeOf(url, 'auto') : 'single' });
+  }
+  return out;
+}
+
+/* 正在测速的资源站集合：避免多个访客同时点测速把同一个站反复打 */
+const speedBusy = new Set();
+
 async function handleApi(req, res, pathname, u) {
+  /* ---- 授权校验 ----
+   * 试用期结束且未注册时，搜索、播放、资源站测速等业务接口一律拒绝；
+   * 后台管理与授权相关接口保留放行，方便管理员查看机器码并完成注册。 */
+  const openPath = pathname.indexOf('/api/admin') === 0 || pathname.indexOf('/api/license') === 0;
+  if (!openPath) {
+    const restricted = ['/api/search', '/api/latest', '/api/proxy', '/api/speedtest/site', '/api/live'];
+    if (restricted.some((p) => pathname.indexOf(p) === 0) && !licenseStatus().usable) {
+      return json(res, 200, {
+        ok: false,
+        code: 'TRIAL_EXPIRED',
+        error: '试用期已结束，请输入注册码完成注册后继续使用'
+      });
+    }
+  }
+
   /* ---- 公开接口 ---- */
+
+  /* 授权状态：前台与后台据此判断试用中 / 已注册 */
+  if (pathname === '/api/license' && req.method === 'GET') {
+    return json(res, 200, { ok: true, license: licenseStatus() });
+  }
+
+  /* 提交注册码完成注册 */
+  if (pathname === '/api/license/activate' && req.method === 'POST') {
+    let code = '';
+    try {
+      const body = JSON.parse((await readBody(req, 1e4)).toString('utf8') || '{}');
+      code = body.code || '';
+    } catch (e) { /* 忽略，按空注册码处理 */ }
+    const r = activateCode(code);
+    if (!r.ok) return json(res, 200, { ok: false, error: r.error, license: licenseStatus() });
+    return json(res, 200, { ok: true, license: r.status });
+  }
+
+  /* 心跳：前台测速时用来测延迟，返回体极小 */
+  if (pathname === '/api/ping' && req.method === 'GET') {
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': 11,
+      'Cache-Control': 'no-store, no-cache, must-revalidate'
+    });
+    return res.end('{"ok":true}');
+  }
+
+  /* 下载测速：按请求的大小返回随机数据，前台据此算下载速度 */
+  if (pathname === '/api/speedtest' && req.method === 'GET') {
+    let want = Number(u.searchParams.get('bytes')) || 2 * 1024 * 1024;
+    want = Math.max(64 * 1024, Math.min(want, 20 * 1024 * 1024));   // 限 64KB ~ 20MB
+    const buf = speedBuffer(want);
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': buf.length,
+      'Cache-Control': 'no-store, no-cache, must-revalidate'
+    });
+    return res.end(buf);
+  }
+
+  /* 局域网地址：给「手机访问」二维码用 */
+  if (pathname === '/api/lan-address' && req.method === 'GET') {
+    const port = Number(req.headers.host && req.headers.host.split(':')[1]) || PORT;
+    const list = lanAddresses().map((x) => ({ ...x, url: 'http://' + x.address + ':' + port }));
+    return json(res, 200, { ok: true, port, addresses: list });
+  }
+
+  /* 资源站测速：测本机到指定资源站的响应速度与下载速度，给出综合评级并记进配置 */
+  if (pathname === '/api/speedtest/site' && (req.method === 'GET' || req.method === 'POST')) {
+    let id = u.searchParams.get('id') || '';
+    if (req.method === 'POST') {
+      try {
+        const body = JSON.parse((await readBody(req, 1e5)).toString('utf8') || '{}');
+        if (body && body.id) id = body.id;
+      } catch (e) { /* 取不到就用地址栏里的 id */ }
+    }
+    const c = getConfig();
+    const r = c.resources.find((x) => String(x.id) === String(id));
+    if (!r) return json(res, 200, { ok: false, error: '未找到该资源站' });
+    if (speedBusy.has(String(r.id))) {
+      return json(res, 200, { ok: false, id: r.id, name: r.name, error: '该资源站正在测速中，请稍候' });
+    }
+    speedBusy.add(String(r.id));
+    try {
+      const m = await testResourceSpeed(r);
+      const fresh = getConfig();
+      fresh.speeds[String(r.id)] = { level: m.level, score: m.score, latency: m.latency, speed: m.speed, at: Date.now() };
+      saveConfig(fresh);
+      return json(res, 200, { ok: true, id: r.id, name: r.name, latency: m.latency, speed: m.speed, score: m.score, level: m.level });
+    } catch (e) {
+      return json(res, 200, { ok: false, id: r.id, name: r.name, error: e.message });
+    } finally {
+      speedBusy.delete(String(r.id));
+    }
+  }
 
   if (pathname === '/api/config' && req.method === 'GET') {
     return json(res, 200, { ok: true, config: publicConfig() });
@@ -928,6 +1914,7 @@ async function handleApi(req, res, pathname, u) {
       return json(res, 200, {
         ok: true,
         keyword: wd,
+        blocked: !!r.blocked,
         count: r.list.length,
         list: r.list,
         errors: r.errors
@@ -935,6 +1922,80 @@ async function handleApi(req, res, pathname, u) {
     } catch (e) {
       return json(res, 200, { ok: false, error: e.message });
     }
+  }
+
+  /* 带进度的搜索：以 NDJSON 逐行输出，每完成一个资源站回报一次进度，
+   * 前台据此显示搜索进度条，不用干等着不知道搜到哪一步了。
+   * 行格式：{"type":"start|progress|done|error", ...} */
+  if (pathname === '/api/search/stream' && req.method === 'GET') {
+    const wd = (u.searchParams.get('wd') || '').trim();
+    const head = {
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Accel-Buffering': 'no'
+    };
+    res.writeHead(200, head);
+    let closed = false;
+    req.on('close', () => { closed = true; });
+    const send = (o) => { if (closed) return; try { res.write(JSON.stringify(o) + '\n'); } catch (e) { /* 连接已断开 */ } };
+
+    if (!wd) {
+      send({ type: 'error', error: '请输入搜索关键词' });
+      return res.end();
+    }
+    const cfg = getConfig();
+    const blocked = blockedBy(cfg.blockKeywords, wd);
+    send({ type: 'start', keyword: wd, total: blocked ? 0 : cfg.resources.filter((r) => r.on !== false).length });
+    try {
+      const r = await doSearch(wd, (st) => send({
+        type: 'progress',
+        done: st.done,
+        total: st.total,
+        name: st.name || '',
+        count: st.count || 0,
+        cached: !!st.cached
+      }));
+      send({ type: 'done', keyword: wd, count: r.list.length, list: r.list, errors: r.errors, blocked: !!r.blocked });
+    } catch (e) {
+      send({ type: 'error', error: e.message });
+    }
+    return res.end();
+  }
+
+  if (pathname === '/api/latest' && req.method === 'GET') {
+    const limit = Math.min(60, Math.max(4, Number(u.searchParams.get('limit')) || 24));
+    try {
+      const r = await fetchLatest();
+      return json(res, 200, {
+        ok: true,
+        count: Math.min(r.list.length, limit),
+        list: r.list.slice(0, limit)
+      });
+    } catch (e) {
+      return json(res, 200, { ok: false, error: e.message });
+    }
+  }
+
+  /* 直播频道列表：合并所有已启用直播源的频道，供前台「直播」页签展示。
+   * 按源分别返回，单个源失败不影响其它源；refresh=1 时强制跳过 30 分钟缓存。 */
+  if (pathname === '/api/live' && req.method === 'GET') {
+    const force = u.searchParams.get('refresh') === '1';
+    const c = getConfig();
+    const srcs = c.liveSources.filter((r) => r.on && r.url);
+    if (!srcs.length) return json(res, 200, { ok: true, count: 0, groups: [] });
+    const settled = await Promise.all(srcs.map(async (r) => {
+      try {
+        const got = await fetchLiveChannels(r, force);
+        return { id: r.id, name: r.name, channels: got.channels, cached: !!got.cached };
+      } catch (e) {
+        return { id: r.id, name: r.name, channels: [], error: e.message };
+      }
+    }));
+    return json(res, 200, {
+      ok: true,
+      count: settled.reduce((n, g) => n + g.channels.length, 0),
+      groups: settled
+    });
   }
 
   if (pathname === '/api/proxy' && req.method === 'GET') {
@@ -972,9 +2033,13 @@ async function handleApi(req, res, pathname, u) {
       ok: true,
       config: {
         site: c.site,
+        notice: c.notice,
         resources: c.resources,
         parseUrls: c.parseUrls,
+        liveSources: c.liveSources,
         videoLogo: c.videoLogo,
+        play: c.play,
+        blockKeywords: c.blockKeywords,
         ads: c.ads
       }
     });
@@ -991,6 +2056,9 @@ async function handleApi(req, res, pathname, u) {
     if (body.site && typeof body.site === 'object') {
       c.site = Object.assign({}, c.site, body.site);
     }
+    if (body.notice && typeof body.notice === 'object') {
+      c.notice = normalizeNotice(Object.assign({}, c.notice, body.notice));
+    }
     if (Array.isArray(body.resources)) {
       c.resources = body.resources.map(normalizeResource);
     }
@@ -1005,8 +2073,17 @@ async function handleApi(req, res, pathname, u) {
       c.videoLogo.width = Math.max(10, Number(c.videoLogo.width) || 120);
       c.videoLogo.height = Math.max(10, Number(c.videoLogo.height) || 60);
     }
+    if (body.play && typeof body.play === 'object') {
+      c.play = normalizePlay(Object.assign({}, c.play, body.play));
+    }
     if (Array.isArray(body.ads)) {
       c.ads = body.ads.map(normalizeAd);
+    }
+    if (Array.isArray(body.liveSources)) {
+      c.liveSources = body.liveSources.map(normalizeLiveSource).filter((r) => r.url);
+    }
+    if (body.blockKeywords !== undefined) {
+      c.blockKeywords = normalizeBlockKeywords(body.blockKeywords);
     }
     saveConfig(c);
     return json(res, 200, { ok: true });
@@ -1066,6 +2143,82 @@ async function handleApi(req, res, pathname, u) {
     return json(res, 200, { ok: false, error: '未知操作' });
   }
 
+  /* ---- 数据备份与恢复：防止升级覆盖或误操作丢配置 ---- */
+
+  if (pathname === '/api/admin/backups' && req.method === 'GET') {
+    let cur = null;
+    try {
+      const st = fs.statSync(CONFIG_FILE);
+      cur = { size: st.size, mtime: st.mtimeMs || 0, summary: configSummary(getConfig()) };
+    } catch (e) { /* 忽略 */ }
+    return json(res, 200, { ok: true, backups: listBackups(), current: cur, keep: BACKUP_KEEP, dir: 'data/backup' });
+  }
+
+  if (pathname === '/api/admin/backups/create' && req.method === 'POST') {
+    const name = backupCurrentConfig(true);
+    return json(res, 200, { ok: true, file: name, backups: listBackups() });
+  }
+
+  if (pathname === '/api/admin/backups/restore' && req.method === 'POST') {
+    let body = {};
+    try {
+      body = JSON.parse((await readBody(req, 1e6)).toString('utf8') || '{}');
+    } catch (e) {
+      return json(res, 200, { ok: false, error: '请求格式错误' });
+    }
+    const file = String(body.file || '').trim();
+    if (!file) return json(res, 200, { ok: false, error: '请选择要恢复的备份' });
+    if (!/^config-.+\.json$/i.test(file) || file.indexOf('/') >= 0 || file.indexOf('\\') >= 0) {
+      return json(res, 200, { ok: false, error: '备份文件名不合法' });
+    }
+    let text = null;
+    try { text = fs.readFileSync(path.join(BACKUP_DIR, file), 'utf8'); }
+    catch (e) { return json(res, 200, { ok: false, error: '备份文件不存在或无法读取' }); }
+    const data = parseConfigText(text);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return json(res, 200, { ok: false, error: '这份备份内容已损坏，无法恢复' });
+    }
+    /* 恢复前先把当前配置另存一份，覆盖后也能反悔 */
+    const before = backupCurrentConfig(true);
+    configCache = normalizeConfig(data);
+    saveConfig(configCache);
+    return json(res, 200, { ok: true, restored: file, before: before, summary: configSummary(configCache) });
+  }
+
+  if (pathname === '/api/admin/config/export' && req.method === 'GET') {
+    const buf = Buffer.from(JSON.stringify(getConfig(), null, 2), 'utf8');
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': buf.length,
+      'Content-Disposition': 'attachment; filename="config.json"',
+      'Cache-Control': 'no-store'
+    });
+    return res.end(buf);
+  }
+
+  if (pathname === '/api/admin/config/import' && req.method === 'POST') {
+    let raw = '';
+    try {
+      raw = (await readBody(req, 8 * 1024 * 1024)).toString('utf8');
+    } catch (e) {
+      return json(res, 200, { ok: false, error: e.message });
+    }
+    let data = parseConfigText(raw);
+    if (data && typeof data === 'object' && typeof data.text === 'string' && !data.resources && !data.site) {
+      data = parseConfigText(data.text);
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return json(res, 200, { ok: false, error: '文件不是有效的配置文件（应为 JSON 格式）' });
+    }
+    if (!data.site && !data.resources && !data.admins && !data.notice) {
+      return json(res, 200, { ok: false, error: '文件内容不像本程序的配置，已拒绝导入' });
+    }
+    const before = backupCurrentConfig(true);
+    configCache = normalizeConfig(data);
+    saveConfig(configCache);
+    return json(res, 200, { ok: true, before: before, summary: configSummary(configCache) });
+  }
+
   if (pathname === '/api/admin/upload' && req.method === 'POST') {
     const ct = req.headers['content-type'] || '';
     const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(ct);
@@ -1083,6 +2236,83 @@ async function handleApi(req, res, pathname, u) {
     const name = Date.now().toString(36) + crypto.randomBytes(4).toString('hex') + ext;
     fs.writeFileSync(path.join(UPLOAD_DIR, name), file.data);
     return json(res, 200, { ok: true, url: '/uploads/' + name });
+  }
+
+  /* 测试直播源：立即拉一次频道列表，返回频道数、分组与示例频道名 */
+  if (pathname === '/api/admin/test-live' && req.method === 'POST') {
+    let body = {};
+    try { body = JSON.parse((await readBody(req, 1e6)).toString('utf8') || '{}'); } catch (e) {
+      return json(res, 200, { ok: false, error: '请求格式错误' });
+    }
+    const src = normalizeLiveSource({ name: body.name || '临时直播源', url: body.url, type: body.type });
+    if (!src.url) return json(res, 200, { ok: false, error: '请先填写直播源地址' });
+    try {
+      const got = await fetchLiveChannels(src, true);
+      const groups = [];
+      for (const c of got.channels) {
+        if (c.group && groups.indexOf(c.group) < 0 && groups.length < 10) groups.push(c.group);
+      }
+      return json(res, 200, {
+        ok: true,
+        count: got.channels.length,
+        groups: groups,
+        sample: got.channels.slice(0, 10).map((c) => c.name)
+      });
+    } catch (e) {
+      return json(res, 200, { ok: false, error: e.message });
+    }
+  }
+
+  /* TVBox 接口：解析预览 / 一键导入
+   * action=preview 只把解析结果回给后台预览；action=import 按 pick 勾选写入配置。 */
+  if (pathname === '/api/admin/tvbox' && req.method === 'POST') {
+    let body = {};
+    try { body = JSON.parse((await readBody(req, 4e6)).toString('utf8') || '{}'); } catch (e) {
+      return json(res, 200, { ok: false, error: '请求格式错误' });
+    }
+    let obj = null;
+    try { obj = await loadTvboxObject(body.source); } catch (e) {
+      return json(res, 200, { ok: false, error: e.message });
+    }
+    const p = parseTvbox(obj);
+    if (body.action !== 'import') {
+      return json(res, 200, {
+        ok: true,
+        preview: { sites: p.sites, parses: p.parses, lives: p.lives, skipped: p.skipped }
+      });
+    }
+    const c = getConfig();
+    const pick = body.pick || {};
+    const added = { resources: 0, parses: 0, lives: 0 };
+    if (pick.sites !== false) {
+      for (const s of p.sites) {
+        const dup = c.resources.some((r) => (s.jsonUrl && r.jsonUrl === s.jsonUrl) || (s.xmlUrl && r.xmlUrl === s.xmlUrl));
+        if (dup) continue;
+        c.resources.push(normalizeResource({ name: s.name, jsonUrl: s.jsonUrl, xmlUrl: s.xmlUrl, channels: [] }));
+        added.resources += 1;
+      }
+    }
+    if (pick.parses !== false) {
+      for (const u of p.parses) {
+        if (c.parseUrls.indexOf(u) >= 0) continue;
+        c.parseUrls.push(u);
+        added.parses += 1;
+      }
+    }
+    if (pick.lives !== false) {
+      for (const l of p.lives) {
+        if (c.liveSources.some((x) => x.url === l.url)) continue;
+        c.liveSources.push(normalizeLiveSource({ name: l.name, url: l.url, type: l.type, on: true }));
+        added.lives += 1;
+      }
+    }
+    saveConfig(c);
+    clearCache();
+    return json(res, 200, {
+      ok: true,
+      added: added,
+      preview: { sites: p.sites.length, parses: p.parses.length, lives: p.lives.length, skipped: p.skipped }
+    });
   }
 
   if (pathname === '/api/admin/test-resource' && req.method === 'POST') {
@@ -1201,6 +2431,10 @@ process.on('unhandledRejection', (reason) => {
 });
 
 server.listen(PORT, HOST, () => {
+  getConfig(); // 首次启动即生成 data/config.json，方便随时备份
+  /* 启动时留一份配置备份：以后误覆盖、误改坏都能在后台一键恢复 */
+  try { backupCurrentConfig(false); } catch (e) { /* 忽略 */ }
+  const lic = licenseStatus();
   const url = 'http://localhost:' + PORT;
   console.log('');
   console.log('==================================================');
@@ -1210,6 +2444,12 @@ server.listen(PORT, HOST, () => {
   console.log('   后台地址 :  ' + url + '/admin');
   console.log('   默认账号 :  admin');
   console.log('   默认密码 :  admin123');
+  console.log('--------------------------------------------------');
+  console.log('   授权状态 :  ' + (lic.activated ? '已注册' : (lic.expired ? '试用已结束，请输入注册码' : '试用中，剩余 ' + lic.daysLeft + ' 天')));
+  console.log('   机器码   :  ' + lic.machineId);
+  console.log('--------------------------------------------------');
+  console.log('   数据目录 :  ' + DATA_DIR);
+  console.log('   升级提示 :  请勿删除或覆盖 data 目录，账号、资源站、直播源、广告都在其中');
   console.log('--------------------------------------------------');
   console.log('   请不要关闭本窗口，关闭窗口即停止服务');
   console.log('==================================================');

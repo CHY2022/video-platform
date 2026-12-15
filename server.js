@@ -17,6 +17,10 @@ const { exec } = require('child_process');
 // 部分资源站使用自签名证书，关闭 TLS 严格校验以保证采集可用
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
+/* 程序版本号：前台底部版权、后台「在线更新」都从这里取，不要再把版本号写死在页面里 */
+const APP_VERSION = '2.0.0';
+const APP_NAME = '视频搜索播放平台';
+
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -293,6 +297,14 @@ function defaultConfig() {
     /* 搜索关键词屏蔽：管理员在「视频设置」里配置，每行一个词。
      * 前台搜索词命中则不请求资源站并给出提示；结果片名命中这些词的条目也会被过滤掉。 */
     blockKeywords: [],
+    /* 在线更新：读取站点上的版本发布文件（形如 http://yuming.cn/version.json），
+     * 比对版本号，发现新版时后台给出提示，并可一键下载覆盖更新 */
+    update: {
+      url: 'http://yuming.cn/version.json',
+      autoCheck: true,
+      lastCheck: 0,
+      lastVersion: ''
+    },
     ads: [],
     admins: [{ id: rid(), username: 'admin', password: hash('admin123') }]
   };
@@ -313,11 +325,23 @@ function normalizeConfig(c) {
     : d.admins;
   out.parseUrls = normalizeParseUrls(c && c.parseUrls, c && c.parseUrl);
   out.speeds = normalizeSpeeds(c && c.speeds);
+  out.update = normalizeUpdate(c && c.update);
   out.liveSources = Array.isArray(c && c.liveSources)
     ? c.liveSources.map(normalizeLiveSource).filter((r) => r.url)
     : [];
   delete out.parseUrl;   // 兼容旧版单条 parseUrl，统一改用 parseUrls 数组
   return out;
+}
+
+/* 在线更新配置：版本发布文件地址 / 是否进入后台时自动检查 / 上次检查时间与查到的版本 */
+function normalizeUpdate(u) {
+  u = u || {};
+  return {
+    url: String(u.url || '').trim() || 'http://yuming.cn/version.json',
+    autoCheck: u.autoCheck == null ? true : !!u.autoCheck,
+    lastCheck: Number(u.lastCheck) || 0,
+    lastVersion: String(u.lastVersion || '')
+  };
 }
 
 /* 视频解析地址支持配置多条：按顺序依次尝试，前一条不可用自动切下一条 */
@@ -1523,6 +1547,7 @@ function inAdDateRange(ad) {
 function publicConfig() {
   const c = getConfig();
   return {
+    version: APP_VERSION,
     site: c.site,
     notice: c.notice,
     parseUrls: c.parseUrls,
@@ -1808,6 +1833,319 @@ function parseTvbox(obj) {
 /* 正在测速的资源站集合：避免多个访客同时点测速把同一个站反复打 */
 const speedBusy = new Set();
 
+/* ------------------------- 在线更新 -------------------------
+ * 程序读取站点上的版本发布文件（version.json，形如 http://yuming.cn/version.json）：
+ *   { "version": "2.0.0", "release_date": "2026-12-15",
+ *     "download_url": "https://.../2.0.0.zip", "update_notes": "本次更新内容" }
+ * 与当前版本比对后，后台提示有新版本、显示版本号与更新说明；
+ * 点一下即可下载更新包并覆盖程序文件。
+ * 更新一律不触碰 data 与 uploads 目录，账号、资源站、直播源、广告等配置全部保留。 */
+
+/* 版本号比较：1.10.0 > 1.9.0（逐段按数值比较，而不是按字符串比） */
+function compareVersion(a, b) {
+  const pa = String(a || '0').split(/[.\-_+]/).map((x) => parseInt(x, 10) || 0);
+  const pb = String(b || '0').split(/[.\-_+]/).map((x) => parseInt(x, 10) || 0);
+  const n = Math.max(pa.length, pb.length);
+  for (let i = 0; i < n; i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x > y) return 1;
+    if (x < y) return -1;
+  }
+  return 0;
+}
+
+/* 读取版本发布文件：字段名做了兼容，version / ver / tag 都能认 */
+async function fetchVersionJson(url) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: {
+        'User-Agent': UA,
+        'Accept': 'application/json, text/plain, */*',
+        'Cache-Control': 'no-cache'
+      }
+    });
+    if (!r.ok) throw new Error('版本发布文件返回状态码 ' + r.status);
+    const txt = await r.text();
+    const d = parseConfigText(txt);
+    if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('版本发布文件不是有效的 JSON');
+    const version = String(d.version || d.ver || d.tag || '').trim().replace(/^v/i, '');
+    if (!version) throw new Error('版本发布文件里没有 version 字段');
+    return {
+      version: version,
+      releaseDate: String(d.release_date || d.releaseDate || d.date || '').trim(),
+      downloadUrl: String(d.download_url || d.downloadUrl || d.url || d.package || '').trim(),
+      notes: String(d.update_notes || d.updateNotes || d.notes || d.changelog || '').trim()
+    };
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('读取版本发布文件超时');
+    throw new Error(e.message || '读取版本发布文件失败');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* 下载更新包：限 200MB，避免误填地址把磁盘写满 */
+async function downloadBuffer(url, maxBytes, timeout) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout || 180000);
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: { 'User-Agent': UA, 'Accept': 'application/zip, application/octet-stream, */*' }
+    });
+    if (!r.ok) throw new Error('下载地址返回状态码 ' + r.status);
+    const len = Number(r.headers.get('content-length') || 0);
+    if (len && len > maxBytes) throw new Error('更新包过大（约 ' + Math.round(len / 1048576) + ' MB）');
+    const ab = await r.arrayBuffer();
+    if (ab.byteLength > maxBytes) throw new Error('更新包过大（约 ' + Math.round(ab.byteLength / 1048576) + ' MB）');
+    if (!ab.byteLength) throw new Error('下载到的内容是空的');
+    return Buffer.from(ab);
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('下载超时');
+    throw new Error(e.message || '下载失败');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* ---- 极简 ZIP 解压：只用 Node 内置 zlib，够解开更新包，不需要任何第三方依赖 ---- */
+
+function findEocd(buf) {
+  const min = Math.max(0, buf.length - 66000);
+  for (let i = buf.length - 22; i >= min; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) return i;
+  }
+  return -1;
+}
+
+/* ZIP64 扩展字段：字段按 未压缩大小 → 压缩大小 → 本地头偏移 的顺序出现，
+ * 且只有对应的普通字段为占位值（0xFFFFFFFF）时该字段才存在 */
+function readZip64Extra(extra, needUsize, needCsize, needOffset) {
+  let body = null;
+  let p = 0;
+  while (p + 4 <= extra.length) {
+    const id = extra.readUInt16LE(p);
+    const len = extra.readUInt16LE(p + 2);
+    if (id === 0x0001) { body = extra.slice(p + 4, p + 4 + len); break; }
+    p += 4 + len;
+  }
+  if (!body) return null;
+  let q = 0;
+  const res = {};
+  if (needUsize) { res.usize = Number(body.readBigUInt64LE(q)); q += 8; }
+  if (needCsize) { res.csize = Number(body.readBigUInt64LE(q)); q += 8; }
+  if (needOffset) { res.offset = Number(body.readBigUInt64LE(q)); q += 8; }
+  return res;
+}
+
+function unzipEntries(buf) {
+  const eocd = findEocd(buf);
+  if (eocd < 0) throw new Error('不是有效的 ZIP 文件（找不到中央目录）');
+  let cdOffset = buf.readUInt32LE(eocd + 16);
+  let cdCount = buf.readUInt16LE(eocd + 10);
+
+  /* ZIP64：中央目录偏移或条目数为占位值时，改从 ZIP64 记录里取 */
+  if (cdOffset === 0xFFFFFFFF || cdCount === 0xFFFF) {
+    const loc = eocd - 20;
+    if (loc >= 0 && buf.readUInt32LE(loc) === 0x07064b50) {
+      const z64 = Number(buf.readBigUInt64LE(loc + 8));
+      if (z64 >= 0 && z64 + 56 <= buf.length && buf.readUInt32LE(z64) === 0x06064b50) {
+        cdCount = Number(buf.readBigUInt64LE(z64 + 32));
+        cdOffset = Number(buf.readBigUInt64LE(z64 + 48));
+      }
+    }
+  }
+
+  const out = [];
+  let p = cdOffset;
+  for (let i = 0; i < cdCount; i++) {
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(p + 10);
+    let csize = buf.readUInt32LE(p + 20);
+    let usize = buf.readUInt32LE(p + 24);
+    const fnLen = buf.readUInt16LE(p + 28);
+    const exLen = buf.readUInt16LE(p + 30);
+    const cmLen = buf.readUInt16LE(p + 32);
+    let lho = buf.readUInt32LE(p + 42);
+    const nameBuf = buf.slice(p + 46, p + 46 + fnLen);
+    const extra = buf.slice(p + 46 + fnLen, p + 46 + fnLen + exLen);
+
+    if (usize === 0xFFFFFFFF || csize === 0xFFFFFFFF || lho === 0xFFFFFFFF) {
+      const z = readZip64Extra(extra, usize === 0xFFFFFFFF, csize === 0xFFFFFFFF, lho === 0xFFFFFFFF);
+      if (z) {
+        if (z.usize != null) usize = z.usize;
+        if (z.csize != null) csize = z.csize;
+        if (z.offset != null) lho = z.offset;
+      }
+    }
+
+    let name = nameBuf.toString('utf8');
+    if (name.indexOf('\uFFFD') >= 0) name = nameBuf.toString('latin1');
+
+    if (lho + 30 <= buf.length && buf.readUInt32LE(lho) === 0x04034b50) {
+      const lfn = buf.readUInt16LE(lho + 26);
+      const lex = buf.readUInt16LE(lho + 28);
+      const start = lho + 30 + lfn + lex;
+      out.push({ name: name, method: method, data: buf.slice(start, start + csize), usize: usize });
+    }
+    p += 46 + fnLen + exLen + cmLen;
+  }
+  return out;
+}
+
+/* 解压单个条目：只支持 stored(0) 与 deflate(8)，这两种覆盖了绝大多数打包工具的输出 */
+function inflateEntry(entry) {
+  if (entry.method === 0) return entry.data;
+  if (entry.method === 8) {
+    try { return zlib.inflateRawSync(entry.data); }
+    catch (e) { throw new Error('解压 ' + entry.name + ' 失败：' + e.message); }
+  }
+  throw new Error('更新包里的 ' + entry.name + ' 使用了不支持的压缩方式（' + entry.method + '）');
+}
+
+/* 更新包若整体套了一层目录（如 video-platform/...），统一剥掉这层前缀 */
+function commonTopDir(names) {
+  const files = (names || []).filter((n) => n && !/\/$/.test(n));
+  if (files.length < 2) return '';
+  for (const n of files) { if (n.indexOf('/') <= 0) return ''; }
+  const top = files[0].split('/')[0];
+  for (const n of files) { if (n.split('/')[0] !== top) return ''; }
+  return top + '/';
+}
+
+async function handleUpdateCheck(req, res, u) {
+  let url = String(u.searchParams.get('url') || '').trim();
+  if (req.method === 'POST') {
+    try {
+      const body = JSON.parse((await readBody(req, 1e5)).toString('utf8') || '{}');
+      if (body && body.url) url = String(body.url).trim();
+    } catch (e) { /* 取不到就用地址栏里的参数 */ }
+  }
+  const c = getConfig();
+  if (!url) url = c.update.url;
+  if (!url) {
+    return json(res, 200, { ok: false, error: '请先填写版本发布文件地址（如 http://yuming.cn/version.json）', current: APP_VERSION });
+  }
+  if (!/^https?:\/\//i.test(url)) {
+    return json(res, 200, { ok: false, error: '版本发布文件地址需以 http:// 或 https:// 开头', current: APP_VERSION });
+  }
+
+  let info;
+  try {
+    info = await fetchVersionJson(url);
+  } catch (e) {
+    return json(res, 200, { ok: false, error: e.message, url: url, current: APP_VERSION });
+  }
+
+  const cmp = compareVersion(info.version, APP_VERSION);
+  /* 记住这次用的地址与查到的版本，免得每次都要重新填 */
+  if (c.update.url !== url || c.update.lastVersion !== info.version) {
+    c.update.url = url;
+    c.update.lastVersion = info.version;
+    c.update.lastCheck = Date.now();
+    saveConfig(c);
+  }
+  return json(res, 200, {
+    ok: true,
+    url: url,
+    current: APP_VERSION,
+    latest: info.version,
+    hasUpdate: cmp > 0,
+    upToDate: cmp === 0,
+    releaseDate: info.releaseDate,
+    notes: info.notes,
+    downloadUrl: info.downloadUrl,
+    checkedAt: Date.now()
+  });
+}
+
+async function handleUpdateApply(req, res) {
+  let body = {};
+  try { body = JSON.parse((await readBody(req, 1e6)).toString('utf8') || '{}'); } catch (e) { /* 忽略 */ }
+  let downloadUrl = String(body.url || '').trim();
+  let latest = String(body.version || '').trim();
+  const c = getConfig();
+
+  /* 没带下载地址，就按版本发布文件里的 download_url 现取一次 */
+  if (!downloadUrl) {
+    const src = String(body.source || '').trim() || c.update.url;
+    if (!src) return json(res, 200, { ok: false, error: '请先点「检查更新」，拿到新版本的下载地址' });
+    try {
+      const info = await fetchVersionJson(src);
+      downloadUrl = info.downloadUrl;
+      latest = latest || info.version;
+    } catch (e) {
+      return json(res, 200, { ok: false, error: e.message });
+    }
+  }
+  if (!/^https?:\/\//i.test(downloadUrl)) {
+    return json(res, 200, { ok: false, error: '更新包下载地址无效：' + (downloadUrl || '（空）') });
+  }
+
+  let zipBuf;
+  try {
+    zipBuf = await downloadBuffer(downloadUrl, 200 * 1024 * 1024, 180000);
+  } catch (e) {
+    return json(res, 200, { ok: false, error: '下载更新包失败：' + e.message, downloadUrl: downloadUrl });
+  }
+
+  let entries;
+  try { entries = unzipEntries(zipBuf); }
+  catch (e) { return json(res, 200, { ok: false, error: '解析更新包失败：' + e.message }); }
+  if (!entries.length) return json(res, 200, { ok: false, error: '更新包里没有可用的文件' });
+
+  const top = commonTopDir(entries.map((e) => e.name));
+  const written = [];
+  let skipped = 0;
+  for (const e of entries) {
+    let rel = top ? e.name.slice(top.length) : e.name;
+    rel = rel.replace(/^\/+/, '');
+    if (!rel || /\/$/.test(rel)) continue;                                     // 目录条目
+    if (rel.indexOf('..') >= 0 || /^[a-zA-Z]:/.test(rel)) { skipped++; continue; }
+    const first = rel.split('/')[0].toLowerCase();
+    if (first === 'data' || first === 'uploads') { skipped++; continue; }       // 用户数据一律不动
+    const dest = path.join(ROOT, rel);
+    if (path.resolve(dest).indexOf(path.resolve(ROOT) + path.sep) !== 0) { skipped++; continue; }
+
+    let content;
+    try { content = inflateEntry(e); }
+    catch (err) { return json(res, 200, { ok: false, error: err.message, written: written.length }); }
+    try {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, content);
+      written.push(rel);
+    } catch (err) {
+      return json(res, 200, { ok: false, error: '写入 ' + rel + ' 失败：' + err.message, written: written.length });
+    }
+  }
+
+  /* 留一份更新记录与更新包，便于事后核对更新了什么 */
+  try {
+    const dir = path.join(DATA_DIR, 'update');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'last-package.zip'), zipBuf);
+    fs.appendFileSync(path.join(DATA_DIR, 'update.log'),
+      JSON.stringify({ at: new Date().toISOString(), from: APP_VERSION, to: latest || '', url: downloadUrl, files: written.length, skipped: skipped }) + '\n',
+      'utf8');
+  } catch (e) { /* 记录失败不影响更新结果 */ }
+
+  return json(res, 200, {
+    ok: true,
+    from: APP_VERSION,
+    version: latest,
+    files: written.length,
+    skipped: skipped,
+    needRestart: true,
+    message: '更新完成，共覆盖 ' + written.length + ' 个文件（跳过 ' + skipped + ' 个）。请重启服务后生效。'
+  });
+}
+
 async function handleApi(req, res, pathname, u) {
   /* ---- 授权校验 ----
    * 试用期结束且未注册时，搜索、播放、资源站测速等业务接口一律拒绝；
@@ -1825,6 +2163,11 @@ async function handleApi(req, res, pathname, u) {
   }
 
   /* ---- 公开接口 ---- */
+
+  /* 程序版本：前台底部版权、后台更新提示都读这里，避免版本号散落在多处 */
+  if (pathname === '/api/version' && req.method === 'GET') {
+    return json(res, 200, { ok: true, version: APP_VERSION, name: APP_NAME });
+  }
 
   /* 授权状态：前台与后台据此判断试用中 / 已注册 */
   if (pathname === '/api/license' && req.method === 'GET') {
@@ -2027,6 +2370,16 @@ async function handleApi(req, res, pathname, u) {
     }
   }
 
+  /* ---- 在线更新：检查版本发布文件 / 下载并覆盖更新 ---- */
+
+  if (pathname === '/api/admin/update/check' && (req.method === 'GET' || req.method === 'POST')) {
+    return handleUpdateCheck(req, res, u);
+  }
+
+  if (pathname === '/api/admin/update/apply' && req.method === 'POST') {
+    return handleUpdateApply(req, res);
+  }
+
   if (pathname === '/api/admin/config' && req.method === 'GET') {
     const c = getConfig();
     return json(res, 200, {
@@ -2040,6 +2393,7 @@ async function handleApi(req, res, pathname, u) {
         videoLogo: c.videoLogo,
         play: c.play,
         blockKeywords: c.blockKeywords,
+        update: c.update,
         ads: c.ads
       }
     });
@@ -2084,6 +2438,9 @@ async function handleApi(req, res, pathname, u) {
     }
     if (body.blockKeywords !== undefined) {
       c.blockKeywords = normalizeBlockKeywords(body.blockKeywords);
+    }
+    if (body.update && typeof body.update === 'object') {
+      c.update = normalizeUpdate(Object.assign({}, c.update, body.update));
     }
     saveConfig(c);
     return json(res, 200, { ok: true });

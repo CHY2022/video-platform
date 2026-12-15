@@ -1,7 +1,7 @@
 {
   "name": "video-search-platform",
-  "version": "1.9.0",
-  "description": "视频搜索播放平台：聚合搜索、多资源源切换、后台管理（零第三方依赖，含一机一码注册模块）",
+  "version": "2.0.0",
+  "description": "视频搜索播放平台：聚合搜索、多资源源切换、后台管理、本地观看记录、在线更新（零第三方依赖，含一机一码注册模块）",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

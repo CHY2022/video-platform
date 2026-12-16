@@ -235,6 +235,18 @@
   .tvbox-list { margin: 0 0 8px; padding-left: 18px; }
   .tvbox-list li { line-height: 1.9; color: var(--text-2); }
   .tvbox-result .hint { margin: 6px 0 0; }
+  /* 在线更新 */
+  .dot-new { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e5484d; margin-left: 6px; vertical-align: middle; }
+  .upd-msg { margin-top: 13px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-2); font-size: 13px; line-height: 1.8; color: var(--text-2); }
+  .upd-msg.err { border-color: var(--err); color: var(--err); }
+  .upd-head { font-size: 14px; font-weight: 700; margin-bottom: 6px; color: var(--muted); }
+  .upd-head.new { color: var(--accent); }
+  .upd-notes { margin-top: 12px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-2); font-size: 13px; line-height: 1.85; color: var(--text-2); max-height: 280px; overflow: auto; }
+  .upd-notes b { display: block; margin-bottom: 5px; color: var(--text); }
+  .upd-prog { margin-top: 14px; }
+  .upd-bar { height: 8px; border-radius: 5px; background: var(--border); overflow: hidden; }
+  .upd-fill { height: 100%; width: 0; border-radius: 5px; background: var(--accent); transition: width .8s ease; }
+  .upd-text { font-size: 12.5px; color: var(--muted); margin-top: 8px; line-height: 1.7; }
 </style>
 </head>
 <body>
@@ -278,6 +290,7 @@
       <button data-tab="video">视频设置</button>
       <button data-tab="ad">广告设置</button>
       <button data-tab="admin">管理员设置</button>
+      <button data-tab="update">在线更新</button>
       <button data-tab="data">数据维护</button>
     </div>
 
@@ -699,6 +712,42 @@
       </div>
     </section>
 
+    <!-- 在线更新 -->
+    <section class="panel" id="p-update" hidden>
+      <h3>在线更新</h3>
+      <p class="desc">程序会读取站点上的<b>版本发布文件</b>，与当前版本号比对。发现有新版本时，这里显示新版本号与更新说明，点一下即可下载新版本并覆盖更新——<b>data 目录与 uploads 目录不会被覆盖</b>，账号、资源站、直播源、广告等设置全部保留。</p>
+
+      <div class="card-box">
+        <h4>当前版本</h4>
+        <div class="data-cur" id="updCur">加载中…</div>
+        <div class="field">
+          <label>版本发布文件地址</label>
+          <input type="text" id="updUrl" placeholder="https://v4.gh-proxy.org/https://github.com/CHY2022/video-platform/upload/main/version.json">
+          <p class="hint">把 version.json 放到站点根目录即可，内容形如：<br>{"version":"2.0.0","release_date":"2026-12-15","download_url":"https://v4.gh-proxy.org/https://github.com/CHY2022/video-platform/releases/download/video-platform/1.10.0.zip","update_notes":"本次更新内容"}</p>
+        </div>
+        <div class="field">
+          <label><input type="checkbox" id="updAuto" style="width:auto;margin-right:7px">进入后台时自动检查有没有新版本</label>
+        </div>
+        <div class="row-btns">
+          <button class="btn-primary" id="btnUpdCheck">检查更新</button>
+          <button id="btnUpdSave">保存更新设置</button>
+        </div>
+        <div class="upd-msg" id="updMsg" hidden></div>
+      </div>
+
+      <div class="card-box" id="updResultBox" hidden>
+        <h4>检查结果</h4>
+        <div id="updResult"></div>
+        <div class="row-btns" id="updApplyRow" hidden style="margin-top:14px">
+          <button class="btn-primary" id="btnUpdApply">下载并更新</button>
+        </div>
+        <div class="upd-prog" id="updProg" hidden>
+          <div class="upd-bar"><div class="upd-fill" id="updFill"></div></div>
+          <div class="upd-text" id="updText"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- 数据维护 -->
     <section class="panel" id="p-data" hidden>
       <h3>数据维护</h3>
@@ -796,9 +845,14 @@ async function enterAdmin() {
   el('loginView').hidden = true;
   el('adminView').hidden = false;
   el('curAdmin').textContent = '当前账号：' + (localStorage.getItem('vp_user') || 'admin');
+  await loadVersion();
   await loadConfig();
   await loadAdmins();
   await loadLicense();
+  loadUpdate();
+  /* 进入后台自动检查有没有新版本（可在「在线更新」里关掉） */
+  var u = S.update || {};
+  if (u.autoCheck !== false && u.url) checkUpdate(true);
 }
 
 /* -------- 授权注册 -------- */
@@ -1561,9 +1615,10 @@ el('tabs').onclick = function (e) {
   Array.prototype.forEach.call(el('tabs').children, function (x) {
     x.className = x === b ? 'on' : '';
   });
-  ['site', 'resource', 'video', 'ad', 'admin', 'data'].forEach(function (k) {
+  ['site', 'resource', 'video', 'ad', 'admin', 'update', 'data'].forEach(function (k) {
     el('p-' + k).hidden = k !== name;
   });
+  if (name === 'update') loadUpdate();
   if (name === 'data') loadBackups();
 };
 
@@ -1664,6 +1719,143 @@ function initSubTabs() {
   try { saved = localStorage.getItem('vp_admin_subtab') || 'res'; } catch (e3) { /* 忽略 */ }
   applySubTab(saved);
 }
+
+/* -------- 在线更新 --------
+ * 读取站点上的版本发布文件（version.json），与当前版本号比对。
+ * 有新版本时「在线更新」标签上出现红点，面板里显示新版本号与更新说明，
+ * 点一下「下载并更新」即可拉取更新包并覆盖程序文件；
+ * data 目录与 uploads 目录一律不覆盖，账号、资源站、直播源、广告等设置全部保留。 */
+var VER = '';        // 当前程序版本号
+var UPD = null;      // 最近一次检查结果
+var UPD_BUSY = false;
+
+async function loadVersion() {
+  try {
+    var r = await fetch('/api/version');
+    var d = await r.json();
+    if (d && d.ok) VER = d.version || '';
+  } catch (e) { /* 取不到版本号不影响后台其它功能 */ }
+}
+
+function loadUpdate() {
+  el('updCur').innerHTML = '当前版本：<b>V' + esc(VER || '2.0.0') + '</b>';
+  var u = S.update || {};
+  setVal('updUrl', u.url || '');
+  el('updAuto').checked = u.autoCheck !== false;
+  if (UPD) renderUpdate();
+}
+
+function markUpdateTab(has) {
+  var b = document.querySelector('#tabs button[data-tab="update"]');
+  if (!b) return;
+  b.innerHTML = '在线更新' + (has ? '<span class="dot-new"></span>' : '');
+}
+
+function updMsg(html, isErr) {
+  var box = el('updMsg');
+  if (!html) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.className = 'upd-msg' + (isErr ? ' err' : '');
+  box.innerHTML = html;
+}
+
+/* 更新说明：允许换行与 <br>，其余全部转义，避免把发布文件里的内容当 HTML 执行 */
+function fmtNotes(s) {
+  var html = esc(s);
+  html = html.replace(/&lt;br\s*\/?&gt;/gi, '<br>').replace(/\r\n|\r|\n/g, '<br>');
+  return html;
+}
+
+/* 检查更新：silent = true 表示进入后台时的自动检查（只在有新版时提示一次） */
+async function checkUpdate(silent) {
+  if (UPD_BUSY) return;
+  var url = val('updUrl');
+  if (!url) { if (!silent) toast('请先填写版本发布文件地址', true); return; }
+  UPD_BUSY = true;
+  var btn = el('btnUpdCheck');
+  if (btn) { btn.disabled = true; btn.textContent = '检查中…'; }
+  if (!silent) updMsg('正在读取版本发布文件…', false);
+  var d;
+  try {
+    d = await api('/api/admin/update/check', 'POST', { url: url });
+  } catch (e) { d = { ok: false, error: e.message }; }
+  UPD_BUSY = false;
+  if (btn) { btn.disabled = false; btn.textContent = '检查更新'; }
+  if (!d.ok) {
+    UPD = null;
+    markUpdateTab(false);
+    if (!silent) updMsg('检查失败：' + esc(d.error), true);
+    return;
+  }
+  UPD = d;
+  renderUpdate();
+  if (d.hasUpdate) toast('发现新版本 V' + d.latest + '，请到「在线更新」查看');
+  else if (!silent) toast('已是最新版本 V' + d.current);
+}
+
+function renderUpdate() {
+  var d = UPD;
+  if (!d) return;
+  el('updResultBox').hidden = false;
+  var head = '<div class="upd-head' + (d.hasUpdate ? ' new' : '') + '">' +
+    (d.hasUpdate
+      ? ('发现新版本 <b>V' + esc(d.latest) + '</b>　当前版本 V' + esc(d.current))
+      : ('已是最新版本 <b>V' + esc(d.current) + '</b>')) + '</div>';
+  var sub = [];
+  if (d.releaseDate) sub.push('发布日期：' + esc(d.releaseDate));
+  sub.push('检测地址：' + esc(d.url));
+  var notes = d.notes ? ('<div class="upd-notes"><b>更新说明</b>' + fmtNotes(d.notes) + '</div>') : '';
+  var warn = (d.hasUpdate && !d.downloadUrl)
+    ? '<p class="hint" style="color:var(--err)">版本发布文件里没有 download_url，无法自动下载，请手动下载更新包后覆盖。</p>'
+    : '';
+  el('updResult').innerHTML = head + '<div class="hint">' + sub.join('　·　') + '</div>' + notes + warn;
+  el('updApplyRow').hidden = !(d.hasUpdate && d.downloadUrl);
+  markUpdateTab(!!d.hasUpdate);
+  updMsg('', false);
+}
+
+/* 下载并更新：把更新包拉回来解压覆盖，data 与 uploads 目录不动 */
+async function applyUpdate() {
+  if (UPD_BUSY) return;
+  if (!confirm('将下载新版本并覆盖当前程序文件（data 目录、uploads 目录不会被覆盖）。确定继续吗？')) return;
+  UPD_BUSY = true;
+  var btn = el('btnUpdApply');
+  if (btn) { btn.disabled = true; btn.textContent = '正在下载并更新…'; }
+  el('updProg').hidden = false;
+  el('updFill').style.width = '8%';
+  el('updText').textContent = '正在从下载地址拉取更新包并解压覆盖，更新包较大时请耐心等待…';
+  var timer = setInterval(function () {
+    var cur = parseFloat(el('updFill').style.width) || 0;
+    if (cur < 92) el('updFill').style.width = (cur + (cur < 50 ? 2 : 1)) + '%';
+  }, 900);
+  var d;
+  try {
+    d = await api('/api/admin/update/apply', 'POST', {
+      url: (UPD && UPD.downloadUrl) || '',
+      version: (UPD && UPD.latest) || '',
+      source: val('updUrl')
+    });
+  } catch (e) { d = { ok: false, error: e.message }; }
+  clearInterval(timer);
+  UPD_BUSY = false;
+  if (btn) { btn.disabled = false; btn.textContent = '下载并更新'; }
+  if (!d.ok) {
+    el('updProg').hidden = true;
+    el('updFill').style.width = '0%';
+    updMsg('更新失败：' + esc(d.error), true);
+    return;
+  }
+  el('updFill').style.width = '100%';
+  el('updText').textContent = '更新完成：覆盖 ' + d.files + ' 个文件，跳过 ' + d.skipped + ' 个（data 与 uploads 未动）。';
+  updMsg('已更新到 V' + esc(d.version || '') + '。<b>请关闭命令行窗口后重新双击 start.bat</b>（宝塔用户请在 Node 项目管理器里重启项目），再刷新本页即可看到新版本。', false);
+  toast('更新完成，请重启服务');
+}
+
+el('btnUpdCheck').onclick = function () { checkUpdate(false); };
+el('btnUpdApply').onclick = applyUpdate;
+el('btnUpdSave').onclick = function () {
+  save({ update: { url: val('updUrl'), autoCheck: el('updAuto').checked } }, '更新设置已保存');
+};
 
 /* -------- 初始化 -------- */
 function init() {

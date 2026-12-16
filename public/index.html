@@ -371,6 +371,28 @@
   .modal-btn.ghost { background: var(--card-2); border: 1px solid var(--border-2); color: var(--text-2); font-weight: 400; }
   .modal-btn:disabled { opacity: .6; cursor: not-allowed; }
 
+  /* 观看记录：列表项 */
+  .hist-list { display: flex; flex-direction: column; gap: 10px; }
+  .hist-item {
+    display: flex; align-items: center; gap: 11px; padding: 9px 10px; cursor: pointer; position: relative;
+    background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+  }
+  .hist-item:hover { border-color: var(--accent); }
+  .hist-pic { width: 44px; height: 62px; flex: none; border-radius: 7px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--card); }
+  .hist-pic img { width: 100%; height: 100%; object-fit: cover; }
+  .hist-pic .noimg { font-size: 11px; color: var(--muted); }
+  .hist-info { flex: 1; min-width: 0; }
+  .hist-title { font-size: 13.5px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-sub { font-size: 12px; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-bar { height: 4px; border-radius: 3px; background: var(--border); margin-top: 7px; overflow: hidden; }
+  .hist-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+  .hist-meta { font-size: 11.5px; color: var(--muted); margin-top: 5px; }
+  .hist-del {
+    position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border-2); background: transparent; color: var(--muted); font-size: 12px; line-height: 1; font-family: inherit;
+  }
+  .hist-del:hover { color: var(--err-text); border-color: var(--err-text); }
+
   /* 资源站测速：逐站列出评级 */
   .sp-list { display: flex; flex-direction: column; gap: 8px; margin-top: 13px; }
   .sp-row {
@@ -567,6 +589,7 @@
         <span class="nm" id="siteName">视频搜索播放平台</span>
       </div>
       <div class="bar-right">
+        <button class="btn-ghost" id="btnHist" type="button">🕘 观看记录</button>
         <button class="btn-ghost" id="btnQr" type="button">📱 手机访问</button>
         <button class="btn-ghost" id="btnSpeed" type="button">⚡ 测速</button>
         <select class="sel-theme" id="selTheme" title="主题：跟随系统 / 黑夜 / 浅色">
@@ -767,9 +790,27 @@
     </div>
   </div>
 
+  <!-- 观看记录：本机保存的观看历史，点一条即可接着看 -->
+  <div class="modal" id="modalHist" hidden>
+    <div class="modal-mask" data-close="1"></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="histTitle">
+      <div class="modal-head">
+        <b id="histTitle">观看记录</b>
+        <button class="modal-x" type="button" data-close="1" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-actions">
+          <button class="modal-btn ghost" id="btnHistClear" type="button">清空观看记录</button>
+        </div>
+        <div class="hist-list" id="histList"></div>
+        <div class="modal-note">观看记录保存在<b>本机浏览器</b>里，不占服务器空间；换机器、换浏览器或清空浏览器数据后不会有。点一条即从上次看到的位置接着播放。</div>
+      </div>
+    </div>
+  </div>
+
   <footer class="footer">
     <div class="wrap">
-      <div id="copyright"></div><p style="font-size:12px;color:#999;">Powered by <a target="_blank" href="https://github.com/CHY2022/video-platform">video-platform V1.10.0</a> | <a href="https://www.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立居</a> | <a href="https://pan.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立资源</a></p>
+      <div id="copyright"></div><p style="font-size:12px;color:#999;">Powered by <a target="_blank" href="https://github.com/CHY2022/video-platform">video-platform <span id="verTag">V2.0.0</span></a> | <a href="https://www.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立居</a> | <a href="https://pan.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立资源</a></p>
       <div id="disclaimer"></div>
       <div id="beian"></div>
       <div id="contact"></div>
@@ -784,6 +825,8 @@ var CFG = null;
 var LIC = null;      // 授权状态：由 /api/license 取得
 var GROUPS = [];
 var CUR = null;      // { group, si, li, ei }
+var PENDING_SEEK = 0;   // 从观看记录接着看时，视频就绪后要跳转到的秒数
+var HIST_SAVE_AT = 0;   // 上次写观看记录的时间，避免每帧都写盘
 var autoSwitchCount = 0;   // 本次播放已自动切换线路 / 资源源的次数，用于避免死循环
 var HLS_LOADING = null;
 var hls = null;
@@ -814,11 +857,12 @@ function closeModal(id) {
 function closeAllModals() {
   closeModal('modalSpeed');
   closeModal('modalQr');
+  closeModal('modalHist');
   document.body.style.overflow = '';
 }
 
 function hasModalOpen() {
-  return !el('modalSpeed').hidden || !el('modalQr').hidden;
+  return !el('modalSpeed').hidden || !el('modalQr').hidden || !el('modalHist').hidden;
 }
 
 function initModals() {
@@ -1244,6 +1288,9 @@ function applySite() {
     el('beian').textContent = '';
     el('beian').appendChild(link);
   }
+  /* 底部版权里的版本号跟着程序版本走（读服务端 /api/config 里的 version） */
+  var vt = el('verTag');
+  if (vt) vt.textContent = 'V' + (CFG.version || '2.0.0');
   renderHots();
 }
 
@@ -1325,6 +1372,158 @@ async function loadLatest() {
   }
 }
 
+/* ---------------- 本机观看记录 ----------------
+ * 记录存在本机浏览器（localStorage）里，不占服务器空间：
+ * 存片名、封面、资源源、剧集与看到的位置，列表里显示「已观看多久 / 共多长」，
+ * 点一条即可回到上次看到的地方接着播。 */
+var HIST_KEY = 'vp_history';
+var HIST_MAX = 60;
+
+function loadHist() {
+  try {
+    var a = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
+    return Array.isArray(a) ? a : [];
+  } catch (e) { return []; }
+}
+
+function saveHistList(a) {
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(a.slice(0, HIST_MAX))); } catch (e) {}
+}
+
+/* 同一部片只留最近的一条记录：最新看的资源源与剧集覆盖旧的 */
+function histTouch() {
+  if (!CUR || !CUR.group) return;
+  var v = el('video');
+  var s = curSource();
+  if (!s) return;
+  var ln = (s.lines || [])[CUR.li] || {};
+  var ep = (ln.episodes || [])[CUR.ei] || {};
+  var pos = Math.round(v.currentTime || 0);
+  var dur = isFinite(v.duration) ? Math.round(v.duration) : 0;
+  if (!pos && !dur) return;
+  var g = CUR.group;
+  var a = loadHist().filter(function (x) { return x.title !== g.title; });
+  a.unshift({
+    title: g.title,
+    pic: g.pic || '',
+    type: g.type || '',
+    year: g.year || '',
+    source: s.sourceName || '',
+    line: ln.name || '',
+    ep: ep.name || '',
+    pos: pos,
+    dur: dur,
+    at: Date.now()
+  });
+  saveHistList(a);
+}
+
+function fmtDur(sec) {
+  var s = Math.max(0, Math.round(Number(sec) || 0));
+  var h = Math.floor(s / 3600);
+  var m = Math.floor((s % 3600) / 60);
+  var ss = s % 60;
+  var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+  return (h > 0 ? (h + ':' + p(m)) : ('' + m)) + ':' + p(ss);
+}
+
+function fmtHistTime(ms) {
+  var d = new Date(ms || 0);
+  var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function openHist() {
+  renderHist();
+  openModal('modalHist');
+}
+
+function clearHist() {
+  if (!confirm('确定清空本机的全部观看记录吗？')) return;
+  saveHistList([]);
+  renderHist();
+}
+
+function renderHist() {
+  var box = el('histList');
+  var a = loadHist();
+  if (!a.length) {
+    box.innerHTML = '<p class="modal-note" style="margin-top:0">还没有观看记录。播放过的视频会自动记在这里，下次点一下就能接着看。</p>';
+    return;
+  }
+  box.innerHTML = a.map(function (h, i) {
+    var pic = h.pic
+      ? '<img src="' + esc(h.pic) + '" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" alt="">'
+      : '<div class="noimg">暂无封面</div>';
+    var pct = h.dur > 0 ? Math.max(2, Math.min(100, Math.round(h.pos / h.dur * 100))) : 3;
+    var watched = h.dur > 0
+      ? ('已观看 ' + fmtDur(h.pos) + ' / 共 ' + fmtDur(h.dur))
+      : ('已观看 ' + fmtDur(h.pos));
+    var sub = [h.source, h.ep].filter(Boolean).join('　·　') || (h.type || '');
+    return '<div class="hist-item" data-i="' + i + '">' +
+      '<div class="hist-pic">' + pic + '</div>' +
+      '<div class="hist-info">' +
+      '<div class="hist-title" title="' + esc(h.title) + '">' + esc(h.title) + '</div>' +
+      '<div class="hist-sub">' + esc(sub) + '</div>' +
+      '<div class="hist-bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="hist-meta">' + esc(watched) + '　·　' + esc(fmtHistTime(h.at)) + '</div>' +
+      '</div>' +
+      '<button class="hist-del" type="button" data-del="' + i + '" title="删除这条记录">✕</button>' +
+      '</div>';
+  }).join('');
+  box.onclick = function (e) {
+    var d = e.target.closest ? e.target.closest('[data-del]') : null;
+    if (d) {
+      e.stopPropagation();
+      var arr = loadHist();
+      arr.splice(Number(d.getAttribute('data-del')), 1);
+      saveHistList(arr);
+      renderHist();
+      return;
+    }
+    var it = e.target.closest ? e.target.closest('.hist-item') : null;
+    if (it) resumeHist(Number(it.getAttribute('data-i')));
+  };
+}
+
+/* 从观看记录接着看：按记录里的片名重新搜一次，定位回原来的资源源与剧集，并跳回上次进度 */
+async function resumeHist(i) {
+  var rec = loadHist()[i];
+  if (!rec) return;
+  closeAllModals();
+  el('wd').value = rec.title || '';
+  el('latestHead').hidden = true;
+  switchView('home');
+  el('results').innerHTML = '';
+  setStatus('正在打开「' + esc(rec.title) + '」…');
+  setProg(0, 1, '正在搜索「' + rec.title + '」…');
+  try {
+    var r = await fetch('/api/search?wd=' + encodeURIComponent(rec.title));
+    var d = await r.json();
+    if (!d.ok) {
+      setStatus('<span style="color:var(--err-text)">' + esc(d.error) + '</span>');
+      hideProg();
+      return;
+    }
+    if (d.blocked) { blockedNotice(rec.title); return; }
+    GROUPS = d.list || [];
+    finishSearch(rec.title, GROUPS);
+    var gi = -1, k;
+    for (k = 0; k < GROUPS.length; k++) { if (GROUPS[k].title === rec.title) { gi = k; break; } }
+    if (gi < 0) {
+      for (k = 0; k < GROUPS.length; k++) { if (GROUPS[k].title.indexOf(rec.title) >= 0) { gi = k; break; } }
+    }
+    if (gi < 0) {
+      setStatus('没有找到「' + esc(rec.title) + '」，下面是与它相关的搜索结果');
+      return;
+    }
+    openPlay(gi, { source: rec.source, ep: rec.ep, pos: rec.pos });
+  } catch (e) {
+    setStatus('打开观看记录失败：' + esc(e.message));
+    hideProg();
+  }
+}
+
 function renderHots() {
   var words = ['庆余年', '狂飙', '流浪地球', '三体', '甄嬛传', '奥本海默'];
   el('hots').innerHTML = words.map(function (w) {
@@ -1363,8 +1562,10 @@ function bindEvents() {
     alert('跳过片头 / 片尾设置已保存，本次播放立即生效。');
   };
 
-  /* 顶栏的测速弹窗与手机访问二维码 */
+  /* 顶栏的测速弹窗、手机访问二维码与观看记录 */
   initModals();
+  el('btnHist').onclick = openHist;
+  el('btnHistClear').onclick = clearHist;
   /* 搜索结果页 / 直播频道列表的一键置顶 */
   initToTop();
 }
@@ -1792,15 +1993,34 @@ function stopPlay() {
   try { v.load(); } catch (e) {}
 }
 
-async function openPlay(i) {
+async function openPlay(i, opts) {
   var g = GROUPS[i];
   if (!g || !g.sources.length) return;
+  opts = opts || {};
   /* 默认播放源：优先选测速评级高的资源站（优秀 > 良好 > 一般 > 偏慢 > 未测试） */
   var bestSi = 0;
   for (var bi = 1; bi < g.sources.length; bi++) {
     if (sourceRank(g.sources[bi]) < sourceRank(g.sources[bestSi])) bestSi = bi;
   }
+  /* 从观看记录接着看：先按记录里的资源源定位，定位不到再退回默认最优的源 */
+  if (opts.source) {
+    for (var ri = 0; ri < g.sources.length; ri++) {
+      if (g.sources[ri].sourceName === opts.source) { bestSi = ri; break; }
+    }
+  }
   CUR = { group: g, si: bestSi, li: 0, ei: 0 };
+  /* 再按记录里的剧集名定位到具体线路与集数 */
+  if (opts.ep) {
+    var lns = g.sources[bestSi].lines || [];
+    var hit = false;
+    for (var ln = 0; ln < lns.length && !hit; ln++) {
+      var list0 = lns[ln].episodes || [];
+      for (var e0 = 0; e0 < list0.length; e0++) {
+        if (list0[e0].name === opts.ep) { CUR.li = ln; CUR.ei = e0; hit = true; break; }
+      }
+    }
+  }
+  PENDING_SEEK = Number(opts.pos) > 0 ? Number(opts.pos) : 0;
   LIVE_CUR = null;
   clearAutoSwitch();
   document.body.classList.remove('live-mode');
@@ -1995,6 +2215,12 @@ function resetSkipState() { skipIntroDone = false; outroDone = false; }
 function onTimeUpdate() {
   var v = el('video');
   var t = v.currentTime || 0;
+  /* 观看记录：每 5 秒落一次，避免频繁写 localStorage */
+  var nowMs = Date.now();
+  if (CUR && !LIVE_CUR && t > 1 && nowMs - HIST_SAVE_AT > 5000) {
+    HIST_SAVE_AT = nowMs;
+    histTouch();
+  }
   if (SKIP.autoIntro && SKIP.intro > 0 && !skipIntroDone) {
     if (t > 0.1 && t < SKIP.intro) { try { v.currentTime = SKIP.intro; } catch (e) {} return; }
     if (t >= SKIP.intro) skipIntroDone = true;
@@ -2237,6 +2463,10 @@ function playOne(url, my) {
     v.removeAttribute('src');
     try { v.load(); } catch (e) {}
 
+    /* 从观看记录接着看：这条地址播起来之后再跳回上次的进度 */
+    var pendingSeek = PENDING_SEEK > 0 ? PENDING_SEEK : 0;
+    PENDING_SEEK = 0;
+
     var done = false;
     var timer = null;
     function finish(ok) {
@@ -2246,6 +2476,13 @@ function playOne(url, my) {
       v.removeEventListener('loadeddata', onOk);
       v.removeEventListener('playing', onOk);
       v.removeEventListener('error', onErr);
+      if (ok && pendingSeek > 0) {
+        try {
+          var dur = v.duration;
+          if (isFinite(dur) && dur > 0 && pendingSeek < dur - 5) v.currentTime = pendingSeek;
+        } catch (e2) { /* 跳转失败就从片头播 */ }
+        pendingSeek = 0;
+      }
       resolve(ok);
     }
     function onOk() { finish(true); }

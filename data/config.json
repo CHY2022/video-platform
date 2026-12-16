@@ -2105,7 +2105,7 @@
           "on": false
         }
       ],
-      "on": true
+      "on": false
     },
     {
       "id": "ded66f9a29012b49",
@@ -2880,7 +2880,7 @@
     },
     {
       "id": "c05f091ca3c0b0eb",
-      "name": "AV | 采集",
+      "name": "阿威 | 采集",
       "xmlUrl": "",
       "jsonUrl": "https://api.souavzy.vip/api.php/provide/vod/at/json",
       "channels": [],
@@ -2924,15 +2924,15 @@
       "xmlUrl": "",
       "jsonUrl": "https://shayuapi.com/api.php/provide/vod/",
       "channels": [],
-      "on": true
+      "on": false
     },
     {
       "id": "9e4c907c768d31ee",
-      "name": "色播[js]",
+      "name": "涩波",
       "xmlUrl": "",
       "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/js/dr_py/js/sebo.js",
       "channels": [],
-      "on": true
+      "on": false
     },
     {
       "id": "cd8ba2ed3eadf4ce",
@@ -2940,7 +2940,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_lav.py",
       "channels": [],
-      "on": true
+      "on": false
     },
     {
       "id": "d8124648dbdf7170",
@@ -2948,7 +2948,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_Xhm.py",
       "channels": [],
-      "on": true
+      "on": false
     },
     {
       "id": "b5904290447b7c4d",
@@ -2956,7 +2956,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_Phb.py",
       "channels": [],
-      "on": true
+      "on": false
     },
     {
       "id": "5367f668ae01e53e",
@@ -2964,11 +2964,11 @@
       "xmlUrl": "",
       "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_推特.py",
       "channels": [],
-      "on": true
+      "on": false
     },
     {
       "id": "1f3a79a39d08732a",
-      "name": "麻豆 | 采集",
+      "name": "麻了个豆 | 采集",
       "xmlUrl": "",
       "jsonUrl": "https://91md.me/api.php/provide/vod/",
       "channels": [],
@@ -2984,7 +2984,7 @@
     },
     {
       "id": "f8a00ba46840d05b",
-      "name": "香奶 | 采集",
+      "name": "香奶啵啵 | 采集",
       "xmlUrl": "https://www.gdlsp.com/api/xml.php",
       "jsonUrl": "",
       "channels": [],
@@ -3000,11 +3000,11 @@
     },
     {
       "id": "5c9454de7301d966",
-      "name": "*抖阴 | 采集",
+      "name": "抖音 | 采集",
       "xmlUrl": "",
       "jsonUrl": "https://www.888dav.com/api.php/provide/vod/",
       "channels": [],
-      "on": true
+      "on": false
     },
     {
       "id": "0b582dc7ad0da63f",
@@ -3056,7 +3056,7 @@
     },
     {
       "id": "fe415b18d3fb3d6a",
-      "name": "湿妹 | 采集",
+      "name": "小师妹 | 采集",
       "xmlUrl": "http://www.afasu.com/api/xml.php",
       "jsonUrl": "",
       "channels": [],
@@ -3088,7 +3088,7 @@
     },
     {
       "id": "1dfa9e2847a05483",
-      "name": "奶香 | 采集",
+      "name": "奶香咖啡 | 采集",
       "xmlUrl": "",
       "jsonUrl": "https://naixxzy.com/api.php/provide/vod/",
       "channels": [],
@@ -3156,7 +3156,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://mgzyz1.com/api.php/provide/vod/",
       "channels": [],
-      "on": true
+      "on": false
     },
     {
       "id": "bcb1849ea6acd614",
@@ -3164,7 +3164,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://523zyw.me/inc/apijson_vod.php",
       "channels": [],
-      "on": true
+      "on": false
     },
     {
       "id": "480eb69706069f56",
@@ -3210,31 +3210,10 @@
   ],
   "liveSources": [
     {
-      "id": "c556c600e8e06704",
-      "name": "虎牙一起看",
-      "url": "https://sub.ottiptv.cc/huyayqk.m3u",
-      "type": "m3u",
-      "on": true
-    },
-    {
-      "id": "84752d35c1f53825",
-      "name": "斗鱼一起看",
-      "url": "https://sub.ottiptv.cc/douyuyqk.m3u",
-      "type": "m3u",
-      "on": true
-    },
-    {
-      "id": "d1fc16ca4f917940",
-      "name": "YY轮播",
-      "url": "https://sub.ottiptv.cc/yylunbo.m3u",
-      "type": "m3u",
-      "on": true
-    },
-    {
       "id": "2c8c0c94312c68aa",
-      "name": "全世界的电视台",
-      "url": "https://iptv-org.github.io/iptv/index.m3u",
-      "type": "m3u",
+      "name": "izbds.com",
+      "url": "https://live.zbds.top/tv/iptv4.m3u",
+      "type": "auto",
       "on": true
     },
     {
@@ -3243,29 +3222,78 @@
       "url": "https://guovin.github.io/iptv-api/result.m3u",
       "type": "auto",
       "on": true
+    },
+    {
+      "id": "dacb288e4373808c",
+      "name": "地方电视台(iptv.hacks.tools)",
+      "url": "https://live.hacks.tools/tv/ipv4/categories/地方频道.m3u",
+      "type": "auto",
+      "on": true
+    },
+    {
+      "id": "b3034d285656fbe6",
+      "name": "卫视频道(iptv.hacks.tools)",
+      "url": "https://live.hacks.tools/tv/ipv4/categories/卫视频道.m3u",
+      "type": "auto",
+      "on": true
+    },
+    {
+      "id": "7152c8ef55bedbc5",
+      "name": "央视频道(iptv.hacks.tools)",
+      "url": "https://live.hacks.tools/tv/ipv4/categories/央视频道.m3u",
+      "type": "auto",
+      "on": true
+    },
+    {
+      "id": "dfa285e98ee76f56",
+      "name": "其他频道(iptv.hacks.tools)",
+      "url": "https://live.hacks.tools/tv/ipv4/categories/其他频道.m3u",
+      "type": "auto",
+      "on": true
+    },
+    {
+      "id": "79bfdf885af2f93b",
+      "name": "国际英语频道(iptv.hacks.tools)",
+      "url": "https://live.hacks.tools/iptv/languages/eng.m3u",
+      "type": "auto",
+      "on": true
+    },
+    {
+      "id": "f93312dfb02e2bac",
+      "name": "国际中文频道(iptv.hacks.tools)",
+      "url": "https://live.hacks.tools/iptv/languages/zho.m3u",
+      "type": "auto",
+      "on": true
+    },
+    {
+      "id": "fe9f4f2f9d19e2df",
+      "name": "dahaili.cn",
+      "url": "https://dahaili.cn/TXT/tv.m3u",
+      "type": "auto",
+      "on": true
     }
   ],
   "speeds": {
     "e187c893-2c84-4528-9251-82dbdde0bcf9": {
       "level": "best",
       "score": 90,
-      "latency": 247,
-      "speed": 912,
-      "at": 1796971778008
+      "latency": 264,
+      "speed": 814,
+      "at": 1797325295664
     },
     "a4da21f0-0137-4885-935b-ae4282272907": {
       "level": "good",
       "score": 86,
-      "latency": 229,
-      "speed": 386,
-      "at": 1796971780609
+      "latency": 218,
+      "speed": 478,
+      "at": 1797325297941
     },
     "55562096ceaddfd3": {
       "level": "good",
       "score": 76,
-      "latency": 449,
-      "speed": 137,
-      "at": 1796971783357
+      "latency": 626,
+      "speed": 238,
+      "at": 1797325302083
     },
     "8e2b61b061984021": {
       "level": "mid",
@@ -3275,53 +3303,53 @@
       "at": 1796971785136
     },
     "e6aa3d66b5c60c37": {
-      "level": "good",
-      "score": 81,
-      "latency": 272,
-      "speed": 137,
-      "at": 1796971787122
+      "level": "mid",
+      "score": 63,
+      "latency": 904,
+      "speed": 121,
+      "at": 1797325314894
     },
     "741217aa87cc1465": {
       "level": "good",
-      "score": 81,
-      "latency": 276,
-      "speed": 241,
-      "at": 1796971789536
+      "score": 86,
+      "latency": 253,
+      "speed": 425,
+      "at": 1797325317352
     },
     "37d13b8962f5831b": {
       "level": "best",
-      "score": 91,
-      "latency": 178,
-      "speed": 416,
-      "at": 1796971791348
+      "score": 100,
+      "latency": 167,
+      "speed": 1122,
+      "at": 1797325319007
     },
     "bada42b000a0de4d": {
       "level": "good",
       "score": 86,
-      "latency": 369,
-      "speed": 381,
-      "at": 1796971793661
+      "latency": 306,
+      "speed": 273,
+      "at": 1797325321341
     },
     "ded66f9a29012b49": {
       "level": "good",
-      "score": 87,
-      "latency": 93,
-      "speed": 128,
-      "at": 1796971796251
+      "score": 74,
+      "latency": 205,
+      "speed": 121,
+      "at": 1797325322973
     },
     "489817e374cb0518": {
       "level": "good",
-      "score": 86,
-      "latency": 229,
-      "speed": 305,
-      "at": 1796971798616
+      "score": 81,
+      "latency": 223,
+      "speed": 154,
+      "at": 1797325325276
     },
     "fa8a729c59e8e124": {
       "level": "best",
-      "score": 91,
-      "latency": 103,
-      "speed": 373,
-      "at": 1796971799428
+      "score": 90,
+      "latency": 205,
+      "speed": 569,
+      "at": 1797325327184
     },
     "cc805fbb39434327": {
       "level": "slow",
@@ -3329,6 +3357,34 @@
       "latency": 410,
       "speed": 13,
       "at": 1796971802256
+    },
+    "86066c970a260686": {
+      "level": "good",
+      "score": 81,
+      "latency": 240,
+      "speed": 146,
+      "at": 1797325329553
+    },
+    "330cacc9eb3ddcc1": {
+      "level": "good",
+      "score": 76,
+      "latency": 489,
+      "speed": 145,
+      "at": 1797325500510
+    },
+    "0b582dc7ad0da63f": {
+      "level": "good",
+      "score": 76,
+      "latency": 510,
+      "speed": 201,
+      "at": 1797325496696
+    },
+    "480eb69706069f56": {
+      "level": "good",
+      "score": 74,
+      "latency": 307,
+      "speed": 115,
+      "at": 1797325793729
     }
   },
   "videoLogo": {
@@ -3366,6 +3422,12 @@
     "操",
     "潮喷"
   ],
+  "update": {
+    "url": "https://github.com/CHY2022/video-platform/upload/main/version.json",
+    "autoCheck": true,
+    "lastCheck": 0,
+    "lastVersion": ""
+  },
   "ads": [
     {
       "id": "bf085af2-2e58-4423-b48a-79b1109bba93",

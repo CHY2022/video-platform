@@ -18,7 +18,7 @@ const { exec } = require('child_process');
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
 /* 程序版本号：前台底部版权、后台「在线更新」都从这里取，不要再把版本号写死在页面里 */
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 const APP_NAME = '视频搜索播放平台';
 
 const ROOT = __dirname;
@@ -1835,8 +1835,8 @@ const speedBusy = new Set();
 
 /* ------------------------- 在线更新 -------------------------
  * 程序读取站点上的版本发布文件（version.json，形如 http://yuming.cn/version.json）：
- *   { "version": "2.0.0", "release_date": "2026-12-15",
- *     "download_url": "https://.../2.0.0.zip", "update_notes": "本次更新内容" }
+ *   { "version": "2.0.1", "release_date": "2026-12-16",
+ *     "download_url": "https://.../2.0.1.zip", "update_notes": "本次更新内容" }
  * 与当前版本比对后，后台提示有新版本、显示版本号与更新说明；
  * 点一下即可下载更新包并覆盖程序文件。
  * 更新一律不触碰 data 与 uploads 目录，账号、资源站、直播源、广告等配置全部保留。 */

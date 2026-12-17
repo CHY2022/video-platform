@@ -715,15 +715,15 @@
     <!-- 在线更新 -->
     <section class="panel" id="p-update" hidden>
       <h3>在线更新</h3>
-      <p class="desc">程序会读取站点上的<b>版本发布文件</b>，与当前版本号比对。发现有新版本时，这里显示新版本号与更新说明，点一下即可下载新版本并覆盖更新——<b>data 目录与 uploads 目录不会被覆盖</b>，账号、资源站、直播源、广告等设置全部保留。</p>
+      <p class="desc">程序会读取站点上的<b>版本发布文件</b>（形如 <code>http://yuming.cn/version.json</code>），与当前版本号比对。发现有新版本时，这里显示新版本号与更新说明，点一下即可下载新版本并覆盖更新——<b>data 目录与 uploads 目录不会被覆盖</b>，账号、资源站、直播源、广告等设置全部保留。</p>
 
       <div class="card-box">
         <h4>当前版本</h4>
         <div class="data-cur" id="updCur">加载中…</div>
         <div class="field">
-          <label>版本发布文件地址</label>
-          <input type="text" id="updUrl" placeholder="https://v4.gh-proxy.org/https://github.com/CHY2022/video-platform/upload/main/version.json">
-          <p class="hint">把 version.json 放到站点根目录即可，内容形如：<br>{"version":"2.0.0","release_date":"2026-12-15","download_url":"https://v4.gh-proxy.org/https://github.com/CHY2022/video-platform/releases/download/video-platform/1.10.0.zip","update_notes":"本次更新内容"}</p>
+          <label>版本发布文件地址（version.json）</label>
+          <input type="text" id="updUrl" placeholder="http://yuming.cn/version.json">
+          <p class="hint">把 version.json 放到站点根目录即可，内容形如：<br>{"version":"2.0.1","release_date":"2026-12-16","download_url":"https://.../video-platform-2.0.1.zip","update_notes":"本次更新内容"}</p>
         </div>
         <div class="field">
           <label><input type="checkbox" id="updAuto" style="width:auto;margin-right:7px">进入后台时自动检查有没有新版本</label>
@@ -1738,7 +1738,7 @@ async function loadVersion() {
 }
 
 function loadUpdate() {
-  el('updCur').innerHTML = '当前版本：<b>V' + esc(VER || '2.0.0') + '</b>';
+  el('updCur').innerHTML = '当前版本：<b>V' + esc(VER || '2.0.1') + '</b>';
   var u = S.update || {};
   setVal('updUrl', u.url || '');
   el('updAuto').checked = u.autoCheck !== false;

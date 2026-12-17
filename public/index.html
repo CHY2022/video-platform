@@ -293,8 +293,28 @@
   .latest-head .tip { font-size: 12.5px; color: var(--muted); margin-left: auto; }
   .play-layout { display: grid; grid-template-columns: 1fr 292px; gap: 20px; padding-bottom: 60px; }
 
-  .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; }
-  .stage video { width: 100%; height: 100%; display: block; background: #000; }
+  /* 圆角裁剪用 clip-path：overflow: hidden 的裁剪与「布局尺寸超出舞台的旋转层」组合时，
+     部分内核会把整层裁掉（90°/270° 旋转黑屏的成因之一）；clip-path 在渲染阶段按几何精确裁剪，稳。 */
+  .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; clip-path: inset(0 round 12px); }
+  /* 承载画面旋转的普通容器：旋转（含 90°/270°）一律加在它上面，绝不直接加在 video 元素上——
+     直接把 90° 变换加在 video 上，部分内核会把整幅视频画面丢掉（黑屏）。
+     video 层只做常规居中显示，尺寸与位置跟着这个容器走。 */
+  .vit {
+    position: absolute; left: 0; top: 0;
+    width: 100%; height: 100%; background: #000;
+  }
+  /* 画面旋转改用画布逐帧重绘（#vcan）：旋转只发生在画布上，video 元素自身不做任何变换、
+     尺寸也全程不变——部分内核在「video 层叠加变换或把宽高对调」时会把整幅画面丢掉，
+     表现就是 90°/270° 旋转后整屏黑。画布盖在 video 之上，只负责把解码帧按当前角度画出来，
+     不旋转时隐藏不用，video 仍走原生显示路径。 */
+  #vcan {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 4;
+    display: block; background: #000; pointer-events: none;
+  }
+  .stage video {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    width: 100%; height: 100%; display: block; background: #000; object-fit: contain;
+  }
   #wmLogo { position: absolute; z-index: 6; pointer-events: none; opacity: .9; }
 
   .ad-mask {
@@ -319,6 +339,54 @@
   .tab.on { background: linear-gradient(135deg,var(--grad-1),var(--grad-2)); border-color: transparent; color: #fff; font-weight: 700; }
   .switch-tip { color: var(--muted); font-size: 12.5px; margin: 0 0 8px; }
   #lineTabs { margin-bottom: 14px; }
+  /* ---------- 画面旋转：工具条 + 旋转后使用的替代控制条 ---------- */
+  .rot-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin: 12px 0 0; padding: 10px 12px; border-radius: 11px;
+    background: var(--card-2); border: 1px solid var(--border);
+  }
+  .rot-bar .rot-label { font-size: 12.5px; color: var(--muted); }
+  .rot-btn {
+    padding: 7px 13px; border-radius: 8px; font-size: 12.5px; font-family: inherit; cursor: pointer;
+    background: var(--card); border: 1px solid var(--border-2); color: var(--text-2); transition: .18s;
+  }
+  .rot-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .rot-btn.on { background: linear-gradient(135deg,var(--grad-1),var(--grad-2)); border-color: transparent; color: #fff; font-weight: 700; }
+  .rot-btn:disabled { opacity: .45; cursor: default; }
+  .rot-btn:disabled:hover { border-color: var(--border-2); color: var(--text-2); }
+  .rot-state { font-size: 12.5px; color: var(--muted); margin-left: auto; }
+
+  /* 旋转时隐藏原生控制条：只用样式类，绝不去动 video 的 controls 属性（运行时改它会让 Chrome
+     内核丢掉整幅画面）。90°/270° 时原生控制条会被甩到画面之外，180°/水平旋转时则会倒着出现在
+     画面里，所以统一隐藏，改用下面这条不会跟着转的控制条。 */
+  .rot-on video::-webkit-media-controls,
+  .rot-on video::-webkit-media-controls-enclosure,
+  .rot-on video::-webkit-media-controls-panel { display: none !important; }
+
+  /* 画面旋转后原生控制条会跟着一起转、多半被裁掉，改用这条不会跟着转的控制条（叠在画面之上） */
+  .alt-ctl {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding: 10px 14px; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.84)); color: #fff;
+  }
+  .ac-btn {
+    flex: none; min-width: 38px; height: 34px; padding: 0 10px; border-radius: 8px;
+    font-size: 13px; font-family: inherit; cursor: pointer;
+    background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.24); color: #fff;
+  }
+  .ac-btn:hover { background: rgba(255,255,255,.28); }
+  .ac-range { flex: 1 1 160px; min-width: 110px; accent-color: var(--accent); cursor: pointer; }
+  .ac-time { flex: none; font-size: 12.5px; color: #fff; opacity: .92; }
+  .stage:fullscreen, .stage:-webkit-full-screen { aspect-ratio: auto; width: 100%; height: 100%; border-radius: 0; clip-path: none; }
+
+  /* 窄屏：替代控制条压成两行（按钮一行、进度条单独一行），少挡一点画面 */
+  @media (max-width: 640px) {
+    .alt-ctl { gap: 6px; padding: 8px 10px; }
+    .ac-btn { min-width: 32px; height: 30px; padding: 0 8px; font-size: 12px; }
+    .ac-range { flex: 1 1 100%; order: 3; min-width: 0; height: 20px; }
+    .ac-time { font-size: 11.5px; }
+  }
+
   .play-err {
     margin-top: 12px; padding: 11px 14px; border-radius: 8px; font-size: 13px; line-height: 1.7;
     background: var(--err-bg); border: 1px solid var(--err-border); color: var(--err-text);
@@ -678,13 +746,34 @@
     </div>
     <div class="play-layout">
       <div class="player-col">
-        <div class="stage">
-          <video id="video" controls playsinline preload="metadata"></video>
+        <div class="stage" id="stage">
+          <div class="vit" id="vit">
+            <video id="video" controls playsinline preload="metadata"></video>
+          </div>
+          <canvas id="vcan" hidden></canvas>
           <img id="wmLogo" hidden alt="">
           <div class="ad-mask" id="adMask" hidden>
             <a id="adLink" target="_blank" rel="noopener"><img id="adImg" alt="广告"></a>
             <div class="ad-tip">广告　<b id="adSec">5</b> 秒后开始播放</div>
           </div>
+          <div class="alt-ctl" id="altCtl" hidden>
+            <button class="ac-btn" id="acPlay" type="button" title="播放 / 暂停">&#9654;</button>
+            <button class="ac-btn" id="acBack" type="button" title="后退 10 秒">&#9194; 10s</button>
+            <button class="ac-btn" id="acFwd" type="button" title="前进 10 秒">&#9193; 10s</button>
+            <input class="ac-range" id="acRange" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度">
+            <span class="ac-time" id="acTime">0:00 / 0:00</span>
+            <button class="ac-btn" id="acMute" type="button" title="静音切换">&#128266;</button>
+            <button class="ac-btn" id="acFull" type="button" title="全屏">&#9974;</button>
+          </div>
+        </div>
+        <div class="rot-bar only-dv" id="rotBar">
+          <span class="rot-label">画面旋转：</span>
+          <button class="rot-btn" type="button" data-rot="90">顺向旋转 90°</button>
+          <button class="rot-btn" type="button" data-rot="180">顺向旋转 180°</button>
+          <button class="rot-btn" type="button" data-rot="-90">逆向旋转 90°</button>
+          <button class="rot-btn" type="button" data-rot="flip">水平旋转</button>
+          <button class="rot-btn" type="button" data-rot="reset" disabled>&#8634; 还原</button>
+          <span class="rot-state" id="rotState">未旋转</span>
         </div>
         <div class="play-desc only-dv" id="playDesc" hidden></div>
         <details class="skip-box only-dv" id="skipBox">
@@ -810,7 +899,7 @@
 
   <footer class="footer">
     <div class="wrap">
-      <div id="copyright"></div><p style="font-size:12px;color:#999;">Powered by <a target="_blank" href="https://github.com/CHY2022/video-platform">video-platform <span id="verTag">V2.0.0</span></a> | <a href="https://www.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立居</a> | <a href="https://pan.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立资源</a></p>
+      <div id="copyright"></div><p style="font-size:12px;color:#999;">Powered by <a target="_blank" href="https://github.com/CHY2022/video-platform">video-platform <span id="verTag">V2.0.1</span></a> | <a href="https://www.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立居</a> | <a href="https://pan.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立资源</a></p>
       <div id="disclaimer"></div>
       <div id="beian"></div>
       <div id="contact"></div>
@@ -1290,7 +1379,7 @@ function applySite() {
   }
   /* 底部版权里的版本号跟着程序版本走（读服务端 /api/config 里的 version） */
   var vt = el('verTag');
-  if (vt) vt.textContent = 'V' + (CFG.version || '2.0.0');
+  if (vt) vt.textContent = 'V' + (CFG.version || '2.0.1');
   renderHots();
 }
 
@@ -1568,6 +1657,8 @@ function bindEvents() {
   el('btnHistClear').onclick = clearHist;
   /* 搜索结果页 / 直播频道列表的一键置顶 */
   initToTop();
+  /* 画面旋转：四个动作按钮与旋转后使用的替代控制条 */
+  initRot();
 }
 
 function setStatus(html) { el('status').innerHTML = html; }
@@ -1920,6 +2011,7 @@ async function openLive(si, ci) {
   hidePlayErr();
   hidePlayWarn();
   applyLogo();
+  clearRot();
   /* 直播不插播广告，直接连接播放 */
   await playLiveUrl(ch.url);
 }
@@ -1964,6 +2056,283 @@ function backLive() {
   updateToTop();
 }
 
+/* ---------------- 画面旋转（仅点播播放页） ----------------
+ * 四个动作：顺向旋转 90°、顺向旋转 180°、逆向旋转 90°、水平旋转（左右镜像），外加一键还原。
+ * 角度是累加的：连点两次「顺向旋转 90°」就等于转了 180°。
+ * 设置按「资源源」分别记在本机浏览器里，同一部片换集、换线路都不会丢；换到别的资源源用它自己那套设置。
+ * 旋转后自动按画面比例缩放，保证整幅画面完整可见、不会被裁掉；旋转期间改用一条不会跟着转的控制条。
+ * 直播播放不参与旋转。 */
+var ROT_KEY = 'vp_rot';
+var PT = { r: 0, f: false };            // 当前旋转角度与水平旋转状态
+var rotMap = loadRotMap();              // { 资源源名称: {r, f} }
+var RANGE_DRAG = false;                 // 是否正在拖动进度条
+
+function loadRotMap() {
+  try {
+    var o = JSON.parse(localStorage.getItem(ROT_KEY) || '{}');
+    return (o && typeof o === 'object') ? o : {};
+  } catch (e) { return {}; }
+}
+function saveRotMap() {
+  try { localStorage.setItem(ROT_KEY, JSON.stringify(rotMap)); } catch (e) {}
+}
+function rotSourceKey() {
+  var s = curSource();
+  return (s && s.sourceName) ? String(s.sourceName) : '';
+}
+function rotNorm() { PT.r = ((PT.r % 360) + 360) % 360; }
+function rotActive() { return !(PT.r === 0 && !PT.f); }
+
+/* 旋转状态下隐藏原生控制条、显示替代控制条；未旋转时还原成原生控制条。
+ * 隐藏原生控制条只加一个样式类 .rot-on，绝不去改 video 的 controls 属性：
+ * 运行时把 controls 关掉，Chrome 内核会把整幅视频画面丢掉（黑屏）。 */
+function updateAlt() {
+  var bar = el('altCtl');
+  var v = el('video');
+  if (!bar || !v) return;
+  var on = rotActive();
+  bar.hidden = !on;
+  var stage = el('stage');
+  if (stage && stage.classList) {
+    if (on) stage.classList.add('rot-on'); else stage.classList.remove('rot-on');
+  }
+  paintAlt();
+}
+
+function paintAlt() {
+  var v = el('video');
+  if (!v) return;
+  var p = el('acPlay');
+  if (p) p.textContent = v.paused ? '\u25b6' : '\u23f8';
+  var t = v.currentTime || 0;
+  var d = isFinite(v.duration) ? v.duration : 0;
+  var r = el('acRange');
+  if (r && !RANGE_DRAG) r.value = d > 0 ? Math.round(t / d * 1000) : 0;
+  var tm = el('acTime');
+  if (tm) tm.textContent = fmtDur(t) + ' / ' + fmtDur(d);
+  var mu = el('acMute');
+  if (mu) mu.textContent = v.muted ? '\uD83D\uDD07' : '\uD83D\uDD0A';
+}
+
+/* 把当前角度与镜像状态画到画面上。
+ * 三个要点：
+ * 1) 旋转一律加在普通容器 .vit 上，不加在 video 元素本身。直接把 90°/270° 变换加在 video
+ *    上，部分内核会把整幅视频画面丢掉（转了 90° 就一片黑）；由普通容器承载旋转则按常规
+ *    合成处理，画面稳定。
+ * 2) 转 90°/270° 不用 scale 缩放：把容器的宽高对调（H×W），绕中心旋转后视觉上正好
+ *    是 W×H，铺满舞台、画面完整不裁切。带缩放的视频层同样容易丢画面。
+ * 3) 容器的定位方式（绝对定位居中）由 CSS 固定，这里只改尺寸与角度，绝不切换定位方式，
+ *    否则布局突变会让视频层重建，出现几秒黑屏。 */
+function applyRot() {
+  /* 旋转不再改动 video 与容器：全交给画布 #vcan 逐帧重绘，
+     未旋转时画布隐藏，video 走原生显示路径。 */
+  var box = el('vit');
+  if (box) {
+    box.style.transform = 'none';
+    box.style.width = '100%'; box.style.height = '100%';
+    box.style.left = '0px'; box.style.top = '0px';
+    box.style.marginLeft = '0px'; box.style.marginTop = '0px';
+  }
+  if (rotActive()) startVCan(); else stopVCan();
+  paintRot();
+  updateAlt();
+}
+
+/* 工具条文字与按钮状态 */
+function paintRot() {
+  var names = { 0: '未旋转', 90: '顺向旋转 90°', 180: '旋转 180°', 270: '逆向旋转 90°' };
+  var box = el('rotState');
+  if (box) box.textContent = (names[PT.r] || ('旋转 ' + PT.r + '°')) + (PT.f ? '\u3000＋\u3000水平旋转' : '');
+  var bar = el('rotBar');
+  if (!bar) return;
+  var btns = bar.querySelectorAll('.rot-btn');
+  for (var i = 0; i < btns.length; i++) {
+    var k = btns[i].dataset.rot;
+    if (k === 'flip') btns[i].className = 'rot-btn' + (PT.f ? ' on' : '');
+    else if (k === 'reset') btns[i].disabled = !rotActive();
+  }
+}
+
+/* ----- 画面旋转的画布渲染 -----
+ * 把解码出来的帧按「宽高对调 + 纯旋转 + 水平镜像」画到画布上，视觉结果与原来的 CSS 变换一致，
+ * 但完全不碰 video 元素：video 不做变换、尺寸不变，就不存在被内核丢弃画面的问题。 */
+var VCAN = { raf: 0, on: false, fail: 0 };
+
+function startVCan() {
+  var cv = el('vcan');
+  if (!cv) return;
+  VCAN.on = true;
+  VCAN.fail = 0;
+  if (!VCAN.raf) VCAN.raf = requestAnimationFrame(loopVCan);
+}
+
+function stopVCan() {
+  var cv = el('vcan');
+  VCAN.on = false;
+  if (VCAN.raf) { cancelAnimationFrame(VCAN.raf); VCAN.raf = 0; }
+  if (cv) {
+    cv.hidden = true;
+    try {
+      var c = cv.getContext('2d');
+      if (c && cv.width && cv.height) c.clearRect(0, 0, cv.width, cv.height);
+    } catch (e) {}
+  }
+}
+
+function loopVCan() {
+  if (!VCAN.on) { VCAN.raf = 0; return; }
+  drawVCan();
+  VCAN.raf = requestAnimationFrame(loopVCan);
+}
+
+function drawVCan() {
+  var cv = el('vcan'), v = el('video'), stage = el('stage');
+  if (!cv || !v || !stage) return;
+  /* 还没解码出帧时先藏着画布，不盖住封面与加载态，等有帧再盖上来 */
+  if (v.readyState < 2) { cv.hidden = true; return; }
+  var W = Math.round(stage.clientWidth || 0), H = Math.round(stage.clientHeight || 0);
+  if (!W || !H) return;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var pw = Math.round(W * dpr), ph = Math.round(H * dpr);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  var ctx = null;
+  try { ctx = cv.getContext('2d'); } catch (e) { ctx = null; }
+  if (!ctx) { stopVCan(); return; }
+  var r = PT.r, side = (r === 90 || r === 270);
+  var ar = (v.videoWidth && v.videoHeight) ? (v.videoWidth / v.videoHeight) : (16 / 9);
+  var bw = side ? H : W;   /* 旋转后坐标系里的可用宽 */
+  var bh = side ? W : H;   /* 旋转后坐标系里的可用高 */
+  var cw, ch;
+  if (ar > bw / bh) { cw = bw; ch = bw / ar; } else { ch = bh; cw = bh * ar; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, pw, ph);
+  ctx.translate(pw / 2, ph / 2);
+  ctx.scale(dpr, dpr);
+  if (PT.f) ctx.scale(-1, 1);
+  if (r) ctx.rotate(r * Math.PI / 180);
+  try {
+    ctx.drawImage(v, -cw / 2, -ch / 2, cw, ch);
+    cv.hidden = false;
+    VCAN.fail = 0;
+  } catch (e) {
+    /* 画布画不上（例如画面来自别的域名、不允许绘制到画布）：退回原生显示，绝不让它黑着 */
+    VCAN.fail = (VCAN.fail || 0) + 1;
+    if (VCAN.fail >= 2) stopVCan();
+  }
+}
+/* 点按钮：累加角度 / 切换水平旋转 / 还原 */
+function doRot(op) {
+  if (op === 'reset') { PT.r = 0; PT.f = false; }
+  else if (op === 'flip') { PT.f = !PT.f; }
+  else { PT.r += Number(op) || 0; rotNorm(); }
+  applyRot();
+  var k = rotSourceKey();
+  if (!k) return;
+  if (rotActive()) rotMap[k] = { r: PT.r, f: PT.f }; else delete rotMap[k];
+  saveRotMap();
+}
+
+/* 打开播放页、切换资源源时：取该资源源自己保存的旋转设置 */
+function syncRotFromSource() {
+  var k = rotSourceKey();
+  var o = k ? rotMap[k] : null;
+  if (o && typeof o === 'object') { PT.r = Number(o.r) || 0; PT.f = !!o.f; }
+  else { PT.r = 0; PT.f = false; }
+  rotNorm();
+  applyRot();
+}
+
+/* 进直播、离开播放页时清掉旋转，避免带到别的画面 */
+function clearRot() { PT.r = 0; PT.f = false; applyRot(); }
+
+/* ----- 替代控制条的动作 ----- */
+function togglePlay() {
+  var v = el('video');
+  if (v.paused) safePlay(v); else v.pause();
+  paintAlt();
+}
+function seekBy(sec) {
+  var v = el('video');
+  var t = (v.currentTime || 0) + sec;
+  var d = isFinite(v.duration) ? v.duration : 0;
+  if (d > 0) t = Math.max(0, Math.min(d - 1, t)); else t = Math.max(0, t);
+  try { v.currentTime = t; } catch (e) {}
+  paintAlt();
+}
+function toggleStageFull() {
+  var st = el('stage');
+  var d = document;
+  if (d.fullscreenElement || d.webkitFullscreenElement) {
+    (d.exitFullscreen || d.webkitExitFullscreen || function () {}).call(d);
+  } else {
+    (st.requestFullscreen || st.webkitRequestFullscreen || function () {}).call(st);
+  }
+}
+/* 旋转状态下也能用空格暂停、左右方向键快退快进 */
+function onRotKey(e) {
+  if (el('viewPlay').hidden || !rotActive()) return;
+  var t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); seekBy(-10); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); seekBy(10); }
+}
+
+function initRot() {
+  var bar = el('rotBar');
+  if (bar) {
+    bar.onclick = function (e) {
+      var b = e.target.closest ? e.target.closest('.rot-btn') : null;
+      if (!b || b.disabled) return;
+      doRot(b.dataset.rot);
+    };
+  }
+  el('acPlay').onclick = togglePlay;
+  el('acBack').onclick = function () { seekBy(-10); };
+  el('acFwd').onclick = function () { seekBy(10); };
+  el('acMute').onclick = function () { var v = el('video'); v.muted = !v.muted; paintAlt(); };
+  el('acFull').onclick = toggleStageFull;
+  var range = el('acRange');
+  range.oninput = function () {
+    RANGE_DRAG = true;
+    var v = el('video');
+    var d = isFinite(v.duration) ? v.duration : 0;
+    el('acTime').textContent = fmtDur(d * (Number(this.value) / 1000)) + ' / ' + fmtDur(d);
+  };
+  range.onchange = function () {
+    var v = el('video');
+    var d = isFinite(v.duration) ? v.duration : 0;
+    if (d > 0) { try { v.currentTime = d * (Number(this.value) / 1000); } catch (e) {} }
+    RANGE_DRAG = false;
+    paintAlt();
+  };
+  document.addEventListener('keydown', onRotKey);
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) {
+    document.addEventListener(ev, function () { setTimeout(applyRot, 80); });
+  });
+  window.addEventListener('resize', function () { if (!el('viewPlay').hidden) applyRot(); });
+  /* 播放区尺寸变化（窗口缩放、全屏、折叠面板开合、手机横竖屏切换）后重算，
+     保证 90°/270° 时视频盒的对调尺寸始终跟舞台一致 */
+  if (window.ResizeObserver) {
+    try {
+      var ro = new ResizeObserver(function () { if (!el('viewPlay').hidden) applyRot(); });
+      ro.observe(el('stage'));
+    } catch (e) {}
+  }
+  var v = el('video');
+  v.addEventListener('loadedmetadata', applyRot);
+  v.addEventListener('timeupdate', paintAlt);
+  v.addEventListener('play', paintAlt);
+  v.addEventListener('pause', paintAlt);
+  v.addEventListener('ended', paintAlt);
+  v.addEventListener('durationchange', paintAlt);
+  v.addEventListener('volumechange', paintAlt);
+  v.onclick = function () { if (rotActive()) togglePlay(); };
+  paintRot();
+  updateAlt();
+}
+
 /* ---------------- 播放 ---------------- */
 function backHome() {
   el('viewPlay').hidden = true;
@@ -1987,6 +2356,7 @@ function destroyHls() {
 
 function stopPlay() {
   destroyHls();
+  clearRot();
   var v = el('video');
   try { v.pause(); } catch (e) {}
   v.removeAttribute('src');
@@ -2045,6 +2415,7 @@ async function openPlay(i, opts) {
   skipIntroDone = false;
   renderSourceTabs();
   renderLineAndEpisodes();
+  syncRotFromSource();
 
   /* 播放前先播广告 */
   await playAds();
@@ -2094,6 +2465,7 @@ function renderSourceTabs() {
     clearAutoSwitch();
     renderSourceTabs();
     renderLineAndEpisodes();
+    syncRotFromSource();
     playEpisode();
   };
 }
@@ -2432,6 +2804,7 @@ function handlePlayFail() {
     clampEi();
     renderSourceTabs();
     renderLineAndEpisodes();
+    syncRotFromSource();
     showPlayWarn('当前资源源「' + s.sourceName + '」的线路都无法播放，已自动切换到下一个资源源「' + curSource().sourceName + '」。');
     playEpisode();
     return;

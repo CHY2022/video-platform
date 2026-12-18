@@ -18,7 +18,7 @@ const { exec } = require('child_process');
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
 /* 程序版本号：前台底部版权、后台「在线更新」都从这里取，不要再把版本号写死在页面里 */
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.1.0';
 const APP_NAME = '视频搜索播放平台';
 
 const ROOT = __dirname;
@@ -90,6 +90,7 @@ function configSummary(c) {
     site: String(site.name || ''),
     resources: Array.isArray(c.resources) ? c.resources.length : 0,
     parseUrls: Array.isArray(c.parseUrls) ? c.parseUrls.length : (c.parseUrl ? 1 : 0),
+    vipParses: Array.isArray(c.vipParses) ? c.vipParses.length : 0,
     ads: Array.isArray(c.ads) ? c.ads.length : 0,
     blockKeywords: Array.isArray(c.blockKeywords) ? c.blockKeywords.length : 0,
     admins: Array.isArray(c.admins) ? c.admins.length : 0,
@@ -174,6 +175,7 @@ function looksLikeDefaultTemplate(c) {
   let core = 0;
   core += Array.isArray(c.resources) ? c.resources.length : 0;
   core += Array.isArray(c.parseUrls) ? c.parseUrls.length : 0;
+  core += Array.isArray(c.vipParses) ? c.vipParses.length : 0;
   core += Array.isArray(c.liveSources) ? c.liveSources.length : 0;
   core += Array.isArray(c.ads) ? c.ads.length : 0;
   core += (c.speeds && typeof c.speeds === 'object') ? Object.keys(c.speeds).length : 0;
@@ -193,6 +195,7 @@ function configRichness(c) {
   let n = 0;
   n += (Array.isArray(c.resources) ? c.resources.length : 0) * 5;
   n += (Array.isArray(c.parseUrls) ? c.parseUrls.length : 0) * 3;
+  n += (Array.isArray(c.vipParses) ? c.vipParses.length : 0) * 3;
   n += (Array.isArray(c.liveSources) ? c.liveSources.length : 0) * 3;
   n += (Array.isArray(c.ads) ? c.ads.length : 0) * 2;
   n += (c.speeds && typeof c.speeds === 'object') ? Object.keys(c.speeds).length : 0;
@@ -274,6 +277,8 @@ function defaultConfig() {
     },
     resources: [],
     parseUrls: [],
+    /* VIP 视频解析地址：每项含自定义名称与解析地址，用于前台「直链解析播放」 */
+    vipParses: [],
     /* 直播源：TVBox 的 lives，或手工填写的 m3u / txt 频道列表，前台「直播」页签据此展示 */
     liveSources: [],
     /* 资源站测速评级：{ 资源站id: { level, score, latency, speed, at } }
@@ -324,6 +329,7 @@ function normalizeConfig(c) {
     ? c.admins.map(normalizeAdmin).filter((a) => a.username)
     : d.admins;
   out.parseUrls = normalizeParseUrls(c && c.parseUrls, c && c.parseUrl);
+  out.vipParses = normalizeVipParses(c && c.vipParses);
   out.speeds = normalizeSpeeds(c && c.speeds);
   out.update = normalizeUpdate(c && c.update);
   out.liveSources = Array.isArray(c && c.liveSources)
@@ -351,6 +357,24 @@ function normalizeParseUrls(arr, legacy) {
   else if (typeof arr === 'string') list = [arr];
   if (!list.length && typeof legacy === 'string' && legacy.trim()) list = [legacy];
   return list.map((u) => String(u == null ? '' : u).trim()).filter(Boolean);
+}
+
+/* VIP 视频解析地址：每项含类型、自定义名称与解析地址（用于前台「直链解析播放」）。
+ *   type = 'link'：只解析「视频链接」——前台粘贴视频直链 / 视频网站播放页链接时使用；
+ *   type = 'name'：只解析「视频名称」——前台直接输入影片名时使用。
+ * 兼容两种写法：字符串（等价于只填地址，类型按 link）或 { name, url, type } 对象。
+ * 地址为空的条目会被丢弃；type 只认 'name'，其余一律按 'link'。 */
+function normalizeVipParses(arr) {
+  const list = Array.isArray(arr) ? arr : [];
+  return list.map((it) => {
+    if (typeof it === 'string') return { name: '', url: it.trim(), type: 'link' };
+    it = it || {};
+    return {
+      name: String(it.name == null ? '' : it.name).trim(),
+      url: String(it.url == null ? '' : it.url).trim(),
+      type: it.type === 'name' ? 'name' : 'link'
+    };
+  }).filter((v) => v.url);
 }
 
 /* 搜索关键词屏蔽：每行一个词，也支持中英文逗号、顿号、分号分隔；自动去空、去重（忽略大小写） */
@@ -1529,6 +1553,95 @@ function handleProxy(req, res, u, clientRange) {
   attempt();
 }
 
+/* ------------------- 直链解析播放：解析线路探测 -------------------
+ * 前台「直链解析播放」把用户填的视频直链按后台配置的多个解析地址逐条拼接，
+ * 再由这里判断这条解析线路到底返回了什么：
+ *   kind = 'media'：本身就是媒体流（解析接口 302 到真实地址、或直接吐出 m3u8 内容），前台用播放器播；
+ *   kind = 'page' ：是一个网页播放页，前台用内嵌窗口打开（frameOk 表示该页是否允许被内嵌）。
+ * 只读取响应开头的一小段内容判断类型，避免大页面把探测拖慢。 */
+const LINK_PROBE_TIMEOUT = 9000;
+const LINK_PROBE_MAX_BYTES = 65536;
+
+async function probeLinkUrl(rawUrl) {
+  let target;
+  try { target = new URL(String(rawUrl || '')); } catch (e) { return { ok: false, error: '解析地址无效' }; }
+  if (!/^https?:$/.test(target.protocol)) return { ok: false, error: '仅支持 http/https 地址' };
+  if (isPrivateHost(target.hostname)) return { ok: false, error: '不允许解析内网地址' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), LINK_PROBE_TIMEOUT);
+  try {
+    let cur = target;
+    let resp = null;
+    for (let hop = 0; hop <= 5; hop++) {
+      resp = await fetch(cur.toString(), {
+        signal: ctrl.signal,
+        redirect: 'manual',
+        headers: { 'User-Agent': UA, 'Accept': '*/*', 'Accept-Language': 'zh-CN,zh;q=0.9', 'Referer': cur.origin + '/' }
+      });
+      if (resp.status >= 300 && resp.status < 400) {
+        const loc = resp.headers.get('location');
+        if (!loc) break;
+        let next;
+        try { next = new URL(loc, cur); } catch (e) { break; }
+        if (isPrivateHost(next.hostname)) return { ok: false, error: '解析地址跳转到内网地址' };
+        cur = next;
+        try { if (resp.body) resp.body.cancel(); } catch (e) { /* 忽略 */ }
+        continue;
+      }
+      break;
+    }
+    if (!resp) return { ok: false, error: '解析地址没有响应' };
+    if (resp.status < 200 || resp.status >= 300) return { ok: false, error: '解析地址返回 HTTP ' + resp.status };
+
+    const finalUrl = cur.toString();
+    const ctype = String(resp.headers.get('content-type') || '').toLowerCase();
+    const pathLower = String(cur.pathname || '').toLowerCase();
+
+    let text = '';
+    if (resp.body) {
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let bytes = 0;
+      while (bytes < LINK_PROBE_MAX_BYTES) {
+        const step = await reader.read();
+        if (step.done) break;
+        bytes += step.value.length;
+        text += decoder.decode(step.value, { stream: true });
+        if (/^#EXTM3U/.test(text.replace(/^\uFEFF/, '').replace(/^\s+/, '')) && bytes >= 1280) break;
+      }
+      try { reader.cancel(); } catch (e) { /* 忽略 */ }
+    }
+
+    const head = text.replace(/^\uFEFF/, '').replace(/^\s+/, '');
+    const isM3u8Body = /^#EXTM3U/.test(head);
+    const isM3u8Type = /mpegurl/.test(ctype) || pathLower.endsWith('.m3u8');
+    const isHtml = /text\/html|application\/xhtml/.test(ctype) || /^(<!doctype|<html|<head|<meta|<\?xml)/i.test(head);
+    const isMediaType = /^(video\/|audio\/|application\/octet-stream|application\/vnd\.apple|application\/x-mpegurl|binary\/octet-stream)/.test(ctype);
+
+    if (isM3u8Body || isM3u8Type || (isMediaType && !isHtml)) {
+      return { ok: true, kind: 'media', url: finalUrl, status: resp.status };
+    }
+    if (isHtml) {
+      if (/(解析失败|无法解析|解析出错|播放失败|无法播放|视频不存在|内容不存在|链接失效|已失效|资源不存在|页面不存在|not\s*found)/i.test(text.slice(0, 4000))) {
+        return { ok: false, error: '该解析线路返回的是失败提示页' };
+      }
+      const xfo = String(resp.headers.get('x-frame-options') || '').toLowerCase();
+      const csp = String(resp.headers.get('content-security-policy') || '').toLowerCase();
+      let frameOk = true;
+      if (/deny|sameorigin/.test(xfo)) frameOk = false;
+      if (/frame-ancestors/.test(csp) && !/frame-ancestors[^;]*\*/.test(csp)) frameOk = false;
+      return { ok: true, kind: 'page', url: finalUrl, frameOk, status: resp.status };
+    }
+    return { ok: false, error: '该解析线路返回的内容不是可播放的格式' };
+  } catch (e) {
+    if (e && e.name === 'AbortError') return { ok: false, error: '解析线路请求超时' };
+    return { ok: false, error: '解析线路请求失败：' + ((e && e.message) || e) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /* ------------------------- 路由 ------------------------- */
 
 function inAdDateRange(ad) {
@@ -1551,6 +1664,7 @@ function publicConfig() {
     site: c.site,
     notice: c.notice,
     parseUrls: c.parseUrls,
+    vipParses: c.vipParses,
     videoLogo: c.videoLogo,
     play: c.play,
     ads: c.ads.filter(inAdDateRange).sort((a, b) => a.order - b.order),
@@ -1835,8 +1949,8 @@ const speedBusy = new Set();
 
 /* ------------------------- 在线更新 -------------------------
  * 程序读取站点上的版本发布文件（version.json，形如 http://yuming.cn/version.json）：
- *   { "version": "2.0.1", "release_date": "2026-12-16",
- *     "download_url": "https://.../2.0.1.zip", "update_notes": "本次更新内容" }
+ *   { "version": "2.1.0", "release_date": "2026-12-18",
+ *     "download_url": "https://.../2.1.0.zip", "update_notes": "本次更新内容" }
  * 与当前版本比对后，后台提示有新版本、显示版本号与更新说明；
  * 点一下即可下载更新包并覆盖程序文件。
  * 更新一律不触碰 data 与 uploads 目录，账号、资源站、直播源、广告等配置全部保留。 */
@@ -2152,7 +2266,7 @@ async function handleApi(req, res, pathname, u) {
    * 后台管理与授权相关接口保留放行，方便管理员查看机器码并完成注册。 */
   const openPath = pathname.indexOf('/api/admin') === 0 || pathname.indexOf('/api/license') === 0;
   if (!openPath) {
-    const restricted = ['/api/search', '/api/latest', '/api/proxy', '/api/speedtest/site', '/api/live'];
+    const restricted = ['/api/search', '/api/latest', '/api/proxy', '/api/speedtest/site', '/api/live', '/api/link'];
     if (restricted.some((p) => pathname.indexOf(p) === 0) && !licenseStatus().usable) {
       return json(res, 200, {
         ok: false,
@@ -2345,6 +2459,13 @@ async function handleApi(req, res, pathname, u) {
     return handleProxy(req, res, u, req.headers.range);
   }
 
+  /* 直链解析播放：判断某条拼接好的解析线路返回的是媒体流还是网页播放页 */
+  if (pathname === '/api/link/probe' && req.method === 'GET') {
+    const raw = u.searchParams.get('url');
+    if (!raw) return json(res, 200, { ok: false, error: '缺少 url 参数' });
+    return json(res, 200, await probeLinkUrl(raw));
+  }
+
   if (pathname === '/api/admin/login' && req.method === 'POST') {
     let body = {};
     try {
@@ -2389,6 +2510,7 @@ async function handleApi(req, res, pathname, u) {
         notice: c.notice,
         resources: c.resources,
         parseUrls: c.parseUrls,
+        vipParses: c.vipParses,
         liveSources: c.liveSources,
         videoLogo: c.videoLogo,
         play: c.play,
@@ -2420,6 +2542,9 @@ async function handleApi(req, res, pathname, u) {
       c.parseUrls = normalizeParseUrls(body.parseUrls, '');
     } else if (typeof body.parseUrl === 'string') {
       c.parseUrls = normalizeParseUrls([], body.parseUrl);
+    }
+    if (Array.isArray(body.vipParses)) {
+      c.vipParses = normalizeVipParses(body.vipParses);
     }
     if (body.videoLogo && typeof body.videoLogo === 'object') {
       c.videoLogo = Object.assign({}, c.videoLogo, body.videoLogo);

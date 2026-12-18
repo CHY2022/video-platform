@@ -515,7 +515,7 @@
 
   /* ---------- 平板 ---------- */
   /* 顶部页签：影视搜索 / 直播频道 */
-  .topnav { display: flex; gap: 10px; padding-top: 14px; }
+  .topnav { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 14px; }
   .navtab {
     border: 1px solid var(--border-2); background: var(--card); color: var(--text-2);
     padding: 8px 16px; border-radius: 10px 10px 0 0; font-size: 14.5px; cursor: pointer;
@@ -542,6 +542,29 @@
   }
   .live-ch:hover { border-color: var(--accent); }
   .live-ch.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* 直链解析播放：解析页用内嵌窗口展示，画面区沿用影视播放页的那套样式 */
+  .lk-layout { grid-template-columns: 1fr; }
+  #lkFrame { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; background: #000; }
+  .lk-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .lk-tools button {
+    padding: 8px 13px; border-radius: 8px; font-size: 12.5px; font-family: inherit; cursor: pointer;
+    background: var(--card-2); border: 1px solid var(--border-2); color: var(--text-2); transition: .18s;
+  }
+  .lk-tools button:hover { border-color: var(--accent); color: var(--accent); }
+  .lk-tip { margin-top: 12px; font-size: 12.5px; line-height: 1.85; color: var(--muted); }
+  /* 直链解析播放页：类型下拉 + 单个输入框 */
+  .lk-bar { margin-top: 18px; }
+  .lk-sel {
+    flex: 0 0 auto; appearance: none; -webkit-appearance: none;
+    background: var(--card-2); border: 0; border-right: 1px solid var(--border-2);
+    color: var(--text-2); font-size: 14px; font-weight: 700; font-family: inherit;
+    padding: 0 30px 0 16px; margin: 8px 0; cursor: pointer; outline: 0;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%;
+    background-size: 4px 4px, 4px 4px; background-repeat: no-repeat;
+  }
+  .lk-sel option { color: var(--text); background: var(--card); font-weight: 400; }
 
   /* 播放页的直播条 */
   .live-bar {
@@ -578,6 +601,8 @@
     .hero p { font-size: 13px; margin-bottom: 20px; }
     .searchbar input { padding: 13px 14px; font-size: 14.5px; }
     .searchbar button { padding: 0 20px; font-size: 14px; }
+    .lk-sel { padding: 0 26px 0 12px; font-size: 13.5px; margin: 7px 0; }
+    .lk-sel { background-position: calc(100% - 12px) 50%, calc(100% - 8px) 50%; }
     .grid { gap: 14px; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); }
     .info { padding: 9px 10px 11px; }
     .info .title { font-size: 13px; height: 36px; }
@@ -698,6 +723,7 @@
   <div class="wrap topnav" id="topNav">
     <button class="navtab on" data-v="home" type="button">🎬 影视搜索</button>
     <button class="navtab" data-v="live" type="button">📺 直播频道</button>
+    <button class="navtab" data-v="link" type="button">🔗 直链解析播放</button>
   </div>
 
   <main class="wrap" id="viewHome">
@@ -829,6 +855,43 @@
     <div class="live-body" id="liveBody"></div>
   </main>
 
+  <!-- 直链解析播放页：分「视频链接」与「视频名称」两种方式，由后台配置的解析线路解析播放 -->
+  <main class="wrap" id="viewLink" hidden>
+    <section class="hero">
+      <h1>直链解析播放</h1>
+      <div class="searchbar lk-bar">
+        <select id="lkMode" class="lk-sel" aria-label="选择输入类型" title="选择输入类型">
+          <option value="link">链接</option>
+          <option value="name">名称</option>
+        </select>
+        <input id="lkInput" placeholder="粘贴视频直链或播放页链接，如 https://域名.com/vod/20261218/index.m3u8" autocomplete="off">
+        <button id="lkPlay">解析播放</button>
+      </div>
+    </section>
+    <div class="status" id="lkNote"></div>
+    <!-- 解析结果提示放在播放区之外：线路全部解析失败时播放区会收起，提示仍要看得见 -->
+    <div class="play-err" id="lkErr" hidden></div>
+    <div class="play-warn" id="lkWarn" hidden></div>
+    <div class="play-layout lk-layout" id="lkBox" hidden>
+      <div class="player-col">
+        <div class="stage" id="lkStage">
+          <video id="lkVideo" controls playsinline preload="metadata" hidden></video>
+          <iframe id="lkFrame" title="解析播放" allowfullscreen frameborder="0" referrerpolicy="no-referrer" hidden></iframe>
+          <div class="ad-mask" id="lkAdMask" hidden>
+            <a id="lkAdLink" target="_blank" rel="noopener"><img id="lkAdImg" alt="广告"></a>
+            <div class="ad-tip">广告　<b id="lkAdSec">5</b> 秒后开始播放</div>
+          </div>
+        </div>
+        <div class="lk-tools">
+          <button id="lkSwitchLine" type="button" hidden>⇄ 换解析线路</button>
+          <button id="lkOpenNew" type="button" hidden>↗ 新窗口打开</button>
+          <button id="lkFull" type="button">⛶ 全屏</button>
+        </div>
+        <div class="lk-tip">解析地址由后台统一配置，这里不显示；下拉选「链接」时用后台「链接」类型的解析地址，选「名称」时用「名称」类型的解析地址。一条播不出来会自动切换到下一条，也可点「换解析线路」手动切换。</div>
+      </div>
+    </div>
+  </main>
+
   <!-- 一键置顶：影视搜索结果页 / 直播频道列表滚动后显示 -->
   <button class="to-top" id="btnToTop" type="button" title="回到顶部" aria-label="回到顶部" hidden>↑</button>
 
@@ -899,7 +962,7 @@
 
   <footer class="footer">
     <div class="wrap">
-      <div id="copyright"></div><p style="font-size:12px;color:#999;">Powered by <a target="_blank" href="https://github.com/CHY2022/video-platform">video-platform <span id="verTag">V2.0.1</span></a> | <a href="https://www.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立居</a> | <a href="https://pan.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立资源</a></p>
+      <div id="copyright"></div><p style="font-size:12px;color:#999;">Powered by <a target="_blank" href="https://github.com/CHY2022/video-platform">video-platform <span id="verTag">V2.1.0</span></a> | <a href="https://www.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立居</a> | <a href="https://pan.2li.xyz/" target="_blank" style="color:#4CAF50;text-decoration:none;">而立资源</a></p>
       <div id="disclaimer"></div>
       <div id="beian"></div>
       <div id="contact"></div>
@@ -1251,13 +1314,14 @@ async function boot() {
     var d = await r.json();
     CFG = d.config || {};
   } catch (e) {
-    CFG = { site: {}, ads: [], videoLogo: {}, parseUrls: [] };
+    CFG = { site: {}, ads: [], videoLogo: {}, parseUrls: [], vipParses: [] };
   }
   applySite();
   applyNotice();
   loadSkip();
   bindEvents();
   initLiveTab();
+  initLink();
   loadLatest();
   initLicense();
 }
@@ -1379,7 +1443,7 @@ function applySite() {
   }
   /* 底部版权里的版本号跟着程序版本走（读服务端 /api/config 里的 version） */
   var vt = el('verTag');
-  if (vt) vt.textContent = 'V' + (CFG.version || '2.0.1');
+  if (vt) vt.textContent = 'V' + (CFG.version || '2.1.0');
   renderHots();
 }
 
@@ -1898,6 +1962,435 @@ function initLiveTab() {
   el('btnLiveBack').onclick = function () { backLive(); };
 }
 
+/* ---------------- 直链解析播放 ----------------
+ * 分「视频链接」与「视频名称」两种方式：
+ *   视频链接：粘贴视频直链（m3u8 / mp4 等）或视频网站播放页链接，只用后台「链接」类型的 VIP 解析地址；
+ *   视频名称：直接输入影片名，只用后台「名称」类型的 VIP 解析地址。
+ * 两种方式都按后台配置的解析地址逐条拼接后解析播放：一条解析线路不通就自动换下一条；
+ * 解析地址不会显示在前台页面上。 */
+var LINK = { raw: '', cands: [], ok: [], cur: -1, busy: false, mode: 'link' };
+var lkHls = null;
+var LK_TOKEN = 0;
+var LK_LAST_KEY = 'vp_link_last';
+var LK_NAME_KEY = 'vp_name_last';
+var LK_MODE_KEY = 'vp_link_mode';
+
+function normLinkInput(raw) {
+  var t = String(raw == null ? '' : raw).trim();
+  if (!t) return '';
+  if (t.indexOf('//') === 0) return 'https:' + t;
+  if (/^https?:\/\//i.test(t)) return t;
+  if (/^[a-z0-9.-]+(:\d+)?([/?#]|$)/i.test(t)) return 'https://' + t;
+  return t;
+}
+
+function isMediaLink(u) { return /\.(m3u8|mp4|flv|m4v|mov|ts|mkv)(\?|#|$)/i.test(u); }
+
+/* 把解析地址与视频直链拼成播放链接：含 {url} 占位符的按占位符替换，否则把直链接在地址后面 */
+function joinParse(p, raw, encode) {
+  var base = String(p || '').trim();
+  if (!base) return '';
+  var v = encode ? encodeURIComponent(raw) : raw;
+  if (base.indexOf('{url}') !== -1) return base.replace(/\{url\}/g, v);
+  return base + v;
+}
+
+/* 直链解析播放可用的解析地址，按方式取用（返回 [{ name, url }]）：
+ *   kind = 'link'：先用后台「链接」类型的 VIP 解析地址；一条都没有时自动沿用 m3u8 解析地址（兼容旧配置）。
+ *   kind = 'name'：只用后台「名称」类型的 VIP 解析地址——名称不能交给「链接」类型去解析，故不回退 m3u8 解析地址。 */
+function linkParseList(kind) {
+  kind = kind === 'name' ? 'name' : 'link';
+  var vip = (CFG && CFG.vipParses) || [];
+  var vipList = vip.map(function (v) {
+    if (typeof v === 'string') return { name: '', url: String(v).trim(), type: 'link' };
+    v = v || {};
+    return {
+      name: String(v.name == null ? '' : v.name).trim(),
+      url: String(v.url == null ? '' : v.url).trim(),
+      type: v.type === 'name' ? 'name' : 'link'
+    };
+  }).filter(function (v) { return v.url && v.type === kind; });
+  if (vipList.length) return vipList;
+  if (kind === 'name') return [];   /* 名称解析必须用「名称」类型的解析地址 */
+  var list = (CFG && CFG.parseUrls) || [];
+  if (!list.length && CFG && CFG.parseUrl) list = [CFG.parseUrl];
+  return list.map(function (u) { return { name: '', url: String(u || '').trim() }; }).filter(function (v) { return v.url; });
+}
+
+/* 候选生成：按解析地址顺序，每条给出「原文拼接」与「编码拼接」两种写法（原文优先）；
+ * 「视频链接」方式下，输入本身是媒体直链时，末尾再追加一条本站中转直连，作为解析线路全部不可用时的兜底
+ *（「视频名称」不是媒体地址，没有这条兜底）。
+ * 条数按「解析线路」计，不按候选数量截断：每条线路会生成 1~2 个候选（原文 / 编码），
+ * 若按候选数量截断，线路数会被砍掉一半以上（例如填了 19 条，却只尝试前 6 条）。 */
+var LK_MAX_LINES = 80;
+function buildLinkCands(raw, kind) {
+  kind = kind === 'name' ? 'name' : 'link';
+  var out = [];
+  var n = 0;
+  var seen = {};
+  var lines = linkParseList(kind);
+  for (var i = 0; i < lines.length; i++) {
+    if (n >= LK_MAX_LINES) break;
+    var it = lines[i] || {};
+    var base = String(it.url || '').trim();
+    if (!base) continue;
+    n += 1;
+    var label = (it.name ? it.name : '解析线路 ' + n);
+    if (seen[label]) label = label + ' ' + n;   /* 名称重复时补序号，保证每条线路都能区分 */
+    seen[label] = 1;
+    var plain = joinParse(base, raw, false);
+    var enc = joinParse(base, raw, true);
+    if (plain) out.push({ label: label, url: plain, kind: null });
+    if (enc && enc !== plain) out.push({ label: label, url: enc, kind: null });
+  }
+  if (kind === 'link' && isMediaLink(raw)) out.push({ label: '本站中转直连', url: raw, kind: 'media', direct: true });
+  return out;
+}
+
+/* 限制并发数的任务池：几十条解析地址一起探测容易把解析服务打爆，这里同时最多跑 limit 条 */
+async function mapLimit(items, limit, worker) {
+  var idx = 0;
+  var n = Math.min(Math.max(1, limit), items.length);
+  var runners = [];
+  for (var k = 0; k < n; k++) {
+    runners.push((async function () {
+      while (idx < items.length) {
+        var cur = idx++;
+        await worker(items[cur]);
+      }
+    })());
+  }
+  await Promise.all(runners);
+}
+
+function lkNote(text) {
+  var b = el('lkNote');
+  if (!b) return;
+  b.textContent = text || '';
+  b.style.display = text ? '' : 'none';
+}
+function lkErr(msg) { var b = el('lkErr'); if (b) { b.hidden = !msg; b.textContent = msg || ''; } }
+function lkWarn(msg) { var b = el('lkWarn'); if (b) { b.hidden = !msg; b.textContent = msg || ''; } }
+/* 解析中禁用「解析播放」按钮 */
+function lkBusyBtn(busy) {
+  var a = el('lkPlay');
+  if (a) a.disabled = !!busy;
+}
+
+/* 交给后端判断这条解析线路返回的是媒体流还是网页播放页 */
+async function probeLinkCand(c) {
+  try {
+    var r = await fetch('/api/link/probe?url=' + encodeURIComponent(c.url));
+    var d = await r.json();
+    if (d && d.ok && (d.kind === 'media' || d.kind === 'page')) {
+      c.kind = d.kind;
+      c.playUrl = d.url || c.url;
+      c.frameOk = d.frameOk !== false;
+      return true;
+    }
+    c.kind = null;
+    c.err = (d && d.error) || '解析失败';
+  } catch (e) {
+    c.kind = null;
+    c.err = '无法连接解析服务';
+  }
+  return false;
+}
+
+function lkDestroyHls() {
+  if (lkHls) { try { lkHls.destroy(); } catch (e) {} lkHls = null; }
+}
+
+function lkSafePlay(v) {
+  var p;
+  try { p = v.play(); } catch (e) { return; }
+  if (p && p.catch) {
+    p.catch(function () {
+      try { v.muted = true; } catch (e) {}
+      var q = v.play();
+      if (q && q.catch) q.catch(function () {});
+      lkWarn('浏览器已按静音方式自动播放，点播放器上的音量图标即可恢复声音。');
+    });
+  }
+}
+
+/* 播一条媒体地址：加载成功即结束；出错或超时返回 false，交给下一条候选 */
+function lkPlayOneMedia(src) {
+  return new Promise(function (resolve) {
+    var v = el('lkVideo');
+    var my = ++LK_TOKEN;
+    lkDestroyHls();
+    v.removeAttribute('src');
+    try { v.load(); } catch (e) {}
+    var done = false;
+    var timer = null;
+    function finish(ok) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      v.removeEventListener('loadeddata', onOk);
+      v.removeEventListener('playing', onOk);
+      v.removeEventListener('error', onErr);
+      resolve(ok);
+    }
+    function onOk() { finish(true); }
+    function onErr() { finish(false); }
+    timer = setTimeout(function () { finish(false); }, 12000);
+    v.addEventListener('loadeddata', onOk);
+    v.addEventListener('playing', onOk);
+    v.addEventListener('error', onErr);
+
+    if (isM3u8(src)) {
+      if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = src; lkSafePlay(v); return; }
+      loadHls().then(function (ok) {
+        if (ok && my === LK_TOKEN && window.Hls && window.Hls.isSupported()) {
+          lkHls = new window.Hls({
+            maxBufferLength: 30,
+            manifestLoadingTimeOut: 20000,
+            manifestLoadingMaxRetry: 2,
+            levelLoadingTimeOut: 20000,
+            fragLoadingTimeOut: 30000
+          });
+          lkHls.on(window.Hls.Events.MANIFEST_PARSED, function () { if (my === LK_TOKEN) lkSafePlay(v); });
+          lkHls.on(window.Hls.Events.ERROR, function (evt, data) { if (data && data.fatal) finish(false); });
+          lkHls.loadSource(src);
+          lkHls.attachMedia(v);
+        } else {
+          finish(false);
+        }
+      });
+      return;
+    }
+    v.src = src;
+    lkSafePlay(v);
+  });
+}
+
+/* 媒体地址优先走本站中转（绕开跨域与防盗链），失败再直连 */
+async function lkPlayMedia(url) {
+  var v = el('lkVideo');
+  var f = el('lkFrame');
+  f.src = 'about:blank';
+  f.hidden = true;
+  v.hidden = false;
+  var cands;
+  if (/^https?:\/\//i.test(url) && url.indexOf('/api/') !== 0) cands = [proxyUrl(url), url];
+  else cands = [url];
+  for (var i = 0; i < cands.length; i++) {
+    if (await lkPlayOneMedia(cands[i])) return true;
+  }
+  lkWarn('这个地址暂时播不出来，可点「换解析线路」换下一条。');
+  return false;
+}
+
+/* 网页播放页：用内嵌窗口打开 */
+function lkPlayPage(url) {
+  var v = el('lkVideo');
+  var f = el('lkFrame');
+  LK_TOKEN += 1;
+  lkDestroyHls();
+  try { v.pause(); } catch (e) {}
+  v.removeAttribute('src');
+  try { v.load(); } catch (e) {}
+  v.hidden = true;
+  f.hidden = false;
+  f.src = url;
+}
+
+function linkStop() {
+  LK_TOKEN += 1;
+  lkDestroyHls();
+  var v = el('lkVideo');
+  var f = el('lkFrame');
+  if (!v || !f) return;
+  try { v.pause(); } catch (e) {}
+  v.removeAttribute('src');
+  try { v.load(); } catch (e) {}
+  v.hidden = true;
+  f.src = 'about:blank';
+  f.hidden = true;
+  lkWarn('');
+}
+
+function lkAdSet() {
+  return { mask: el('lkAdMask'), img: el('lkAdImg'), link: el('lkAdLink'), sec: el('lkAdSec') };
+}
+
+/* 播放第 i 条可用候选：可用候选 = 探测通过的解析线路 + 直连兜底。
+ * 媒体类线路实际播不出来时自动接着试下一条（含末尾的本站中转直连兜底），
+ * 不再需要用户手动点「换解析线路」。 */
+async function playLinkAt(i, autoNext) {
+  var c = LINK.ok[i];
+  if (!c) return;
+  LINK.cur = i;
+  el('lkSwitchLine').hidden = LINK.ok.length < 2;
+  el('lkOpenNew').hidden = c.kind !== 'page';
+  await playAds(lkAdSet());
+  if (LINK.cur !== i) return;   /* 广告期间用户已切线路，放弃这次播放 */
+  if (c.kind === 'media') {
+    lkNote('已用「' + c.label + '」播放（可用 ' + (i + 1) + ' / ' + LINK.ok.length + '）');
+    var played = await lkPlayMedia(c.playUrl || c.url);
+    if (LINK.cur !== i) return;
+    if (!played && autoNext !== false) {
+      if (i + 1 < LINK.ok.length) {
+        lkWarn('「' + c.label + '」播不出来，正在自动尝试下一条解析线路…');
+        return playLinkAt(i + 1, autoNext);
+      }
+      lkErr('已依次尝试全部 ' + LINK.ok.length + ' 条可用线路，都没能播出来。可到后台检查解析地址是否有效，或'
+        + (LINK.mode === 'name' ? '换一个视频名称' : '换一个视频直链') + '再试。');
+    }
+    return;
+  }
+  lkNote('已用「' + c.label + '」打开解析页（可用 ' + (i + 1) + ' / ' + LINK.ok.length + '）'
+    + (c.frameOk === false ? '　· 该线路不允许内嵌播放，可点「新窗口打开」' : ''));
+  lkPlayPage(c.playUrl || c.url);
+}
+
+function linkNextLine() {
+  if (!LINK.ok || LINK.ok.length < 2) return;
+  var m = el('lkAdMask');
+  if (m && !m.hidden) return;   /* 广告播放中，等播完再切 */
+  playLinkAt((LINK.cur + 1) % LINK.ok.length);
+}
+
+async function linkPlay(kind) {
+  if (LINK.busy) return;
+  kind = kind === 'name' ? 'name' : 'link';
+  LINK.mode = kind;
+  var raw = normLinkInput(el('lkInput') && el('lkInput').value);
+  lkErr(''); lkWarn(''); lkNote('');
+  if (!raw) {
+    lkErr(kind === 'name' ? '请先输入视频名称。' : '请先粘贴视频直链，或视频网站的播放页链接。');
+    return;
+  }
+  if (kind === 'link' && !/^https?:\/\//i.test(raw)) { lkErr('链接格式不正确：需要以 http:// 或 https:// 开头。'); return; }
+  try { localStorage.setItem(kind === 'name' ? LK_NAME_KEY : LK_LAST_KEY, raw); } catch (e) {}
+
+  var cands = buildLinkCands(raw, kind);
+  var parses = cands.filter(function (c) { return !c.direct; });
+  var direct = cands.filter(function (c) { return c.direct; });
+  if (!cands.length) {
+    lkErr(kind === 'name'
+      ? '后台还没有配置「名称」类型的 VIP 解析地址。请先到「后台管理 → 资源及解析设置 → VIP视频解析地址」添加一条，类型选「名称」。'
+      : '后台还没有配置解析地址。请先到「后台管理 → 资源及解析设置」添加 VIP 解析地址（类型选「链接」），或 m3u8 解析地址；也可以直接粘贴 m3u8 / mp4 视频直链播放。');
+    return;
+  }
+
+  LINK.raw = raw;
+  LINK.cands = cands;
+  LINK.ok = [];
+  LINK.cur = -1;
+  LINK.busy = true;
+  el('lkBox').hidden = false;
+  lkBusyBtn(true);
+  el('lkSwitchLine').hidden = true;
+  el('lkOpenNew').hidden = true;
+  linkStop();
+
+  if (!parses.length) {
+    LINK.ok = direct.slice();
+    LINK.busy = false;
+    lkBusyBtn(false);
+    if (!LINK.ok.length) {
+      lkErr('这个链接不是可以直接播放的媒体地址。请到后台「资源及解析设置」添加视频解析地址后再试。');
+      return;
+    }
+    lkWarn('后台还没有配置解析地址，当前按本站中转直接播放这个直链。');
+    playLinkAt(0);
+    return;
+  }
+
+  var lineSeen = {};
+  var lineCount = 0;
+  parses.forEach(function (c) { if (!lineSeen[c.label]) { lineSeen[c.label] = 1; lineCount += 1; } });
+  lkNote('正在依次解析 ' + lineCount + ' 条解析线路，请稍候…');
+  await mapLimit(parses, 8, probeLinkCand);
+  LINK.busy = false;
+  lkBusyBtn(false);
+
+  /* 同一条解析地址的两种写法（原文 / 编码）只算一条线路，取先探测成功的那种，
+     这样「换解析线路」切到时用户能看出确实换了线路，而不是停在同一条地址上 */
+  var usable = [];
+  var seenLine = {};
+  parses.forEach(function (c) {
+    if (!c.kind || seenLine[c.label]) return;
+    seenLine[c.label] = 1;
+    usable.push(c);
+  });
+  if (usable.length) {
+    LINK.ok = usable.concat(direct);
+    playLinkAt(0);
+    return;
+  }
+  if (direct.length) {
+    LINK.ok = direct.slice();
+    lkWarn('解析线路都没能解析出可播放的内容，已改为本站中转直接播放这个直链。');
+    playLinkAt(0);
+    return;
+  }
+  LINK.ok = [];
+  el('lkBox').hidden = true;
+  lkNote('');
+  var seen = {};
+  var lines = [];
+  parses.forEach(function (c) {
+    if (seen[c.label]) return;
+    seen[c.label] = 1;
+    lines.push('· ' + c.label + '：' + (c.err || '解析失败'));
+  });
+  lkErr('所有解析线路都没能解析出可播放的内容：\n' + lines.join('\n') + '\n可到后台检查解析地址是否有效，或'
+    + (LINK.mode === 'name' ? '换一个视频名称' : '换一个视频直链') + '再试。');
+}
+
+function linkFull() {
+  var d = document;
+  var s = el('lkStage');
+  var full = d.fullscreenElement || d.webkitFullscreenElement;
+  if (full) {
+    (d.exitFullscreen || d.webkitExitFullscreen || function () {}).call(d);
+    return;
+  }
+  (s.requestFullscreen || s.webkitRequestFullscreen || function () {}).call(s);
+}
+
+function initLink() {
+  var input = el('lkInput');
+  var sel = el('lkMode');
+  function curKind() { return sel.value === 'name' ? 'name' : 'link'; }
+  /* 切换「链接 / 名称」：换输入提示，并恢复该类型上一次输入的内容 */
+  function applyMode(kind, remember) {
+    kind = kind === 'name' ? 'name' : 'link';
+    sel.value = kind;
+    input.placeholder = kind === 'name'
+      ? '输入视频名称，如 庆余年 第二季'
+      : '粘贴视频直链或播放页链接，如 https://域名.com/vod/20261218/index.m3u8';
+    var key = kind === 'name' ? LK_NAME_KEY : LK_LAST_KEY;
+    var val = '';
+    try { val = localStorage.getItem(key) || ''; } catch (e) {}
+    input.value = val;
+    if (remember) { try { localStorage.setItem(LK_MODE_KEY, kind); } catch (e) {} }
+  }
+  el('lkPlay').onclick = function () { linkPlay(curKind()); };
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); linkPlay(curKind()); }
+  });
+  sel.addEventListener('change', function () { applyMode(curKind(), true); });
+  /* 输入时实时记下该类型的内容，便于切换/刷新后恢复 */
+  input.addEventListener('input', function () {
+    try { localStorage.setItem(curKind() === 'name' ? LK_NAME_KEY : LK_LAST_KEY, input.value); } catch (e) {}
+  });
+  el('lkSwitchLine').onclick = function () { linkNextLine(); };
+  el('lkOpenNew').onclick = function () {
+    var c = LINK.ok && LINK.ok[LINK.cur];
+    if (c && c.kind === 'page') window.open(c.playUrl || c.url, '_blank', 'noopener');
+  };
+  el('lkFull').onclick = function () { linkFull(); };
+  lkNote('');
+  var initKind = 'link';
+  try { if (localStorage.getItem(LK_MODE_KEY) === 'name') initKind = 'name'; } catch (e) {}
+  applyMode(initKind, false);
+}
+
 /* 三个视图之间切换：home 影视搜索 / live 直播频道；播放页单独处理 */
 function switchView(v) {
   var tabs = el('topNav').querySelectorAll('.navtab');
@@ -1916,6 +2409,8 @@ function switchView(v) {
   }
   el('viewHome').hidden = v !== 'home';
   el('viewLive').hidden = v !== 'live';
+  el('viewLink').hidden = v !== 'link';
+  if (v !== 'link') linkStop();
   hideProg();
   window.scrollTo(0, 0);
   updateToTop();
@@ -2642,22 +3137,24 @@ function nextEpisode() {
 }
 
 /* 广告：按序号依次播放所有在投放日期内的广告 */
-function playAds() {
+function playAds(adSet) {
   var ads = (CFG.ads || []).slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
   if (!ads.length) return Promise.resolve();
   var chain = Promise.resolve();
   ads.forEach(function (ad) {
-    chain = chain.then(function () { return showAd(ad); });
+    chain = chain.then(function () { return showAd(ad, adSet); });
   });
   return chain;
 }
 
-function showAd(ad) {
+/* adSet 指定广告显示在哪个播放区（影视播放页、直链解析播放页各有一套），不传就用影视播放页那套 */
+function showAd(ad, adSet) {
   return new Promise(function (resolve) {
-    var mask = el('adMask');
-    var img = el('adImg');
-    var link = el('adLink');
-    var secEl = el('adSec');
+    var s = adSet || {};
+    var mask = s.mask || el('adMask');
+    var img = s.img || el('adImg');
+    var link = s.link || el('adLink');
+    var secEl = s.sec || el('adSec');
     img.src = ad.imageUrl || '';
     link.href = ad.linkUrl || 'javascript:void(0)';
     if (!ad.linkUrl) link.removeAttribute('target');

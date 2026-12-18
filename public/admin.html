@@ -167,6 +167,9 @@
   }
   .parse-row input { flex: 1; }
   .parse-row button { flex: none; }
+  .parse-row.vip-row .vip-type { flex: 0 0 86px; width: 86px; padding: 10px 6px; }
+  .parse-row.vip-row .vip-name { flex: 0 0 26%; min-width: 118px; }
+  .parse-row.vip-row .vip-url { flex: 1; min-width: 180px; }
 
   .ad-thumb { width: 96px; height: 54px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-2); background: var(--thumb); }
   .ad-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
@@ -488,22 +491,46 @@
       <div class="subpanel" id="s-parse" hidden>
         <div class="card-box">
           <div class="collapse-head" id="hParseList">
-            <h4>视频解析地址（可添加多个）</h4>
+            <h4>m3u8视频解析地址（可添加多个）</h4>
             <span class="collapse-right"><span id="parseCount"></span><span class="collapse-caret">▸</span></span>
           </div>
           <p class="desc" style="margin:12px 0 0">
-            用于网页地址类资源，直链 m3u8 / mp4 不会使用它。可以添加多个解析接口，播放时按填写顺序依次尝试，当前一个接口不可用时自动切换到下一个。
+            用于影视搜索里的网页地址类资源（直链 m3u8 / mp4 不会使用它）。可以添加多个解析接口，播放时按填写顺序依次尝试，当前一个接口不可用时自动切换到下一个。
           </p>
           <div class="collapse-body" id="bodyParseList" hidden>
             <div id="parseList"></div>
             <div class="hint">
               拼接规则：若填写内容包含 <code>{url}</code>，则用它替换播放地址；否则把播放地址做 URL 编码后直接拼在末尾。<br>
-              例如填写 <code>https://jx.example.com/?url=</code>，最终会请求 <code>https://jx.example.com/?url=https%3A%2F%2F...</code>。
+              例如填写 <code>https://jx.example.com/?url=</code>，最终会请求 <code>https://jx.example.com/?url=https%3A%2F%2F...</code>。<br>
+              以上拼接规则对下方 VIP 解析地址同样适用：先按原样拼接请求一次，不通再按编码形式再试一次。
             </div>
           </div>
           <div class="collapse-ops">
             <button id="btnAddParse">+ 添加解析地址</button>
-            <button class="btn-primary" id="btnSaveParse" style="margin-left:10px">保存解析设置</button>
+            <button class="btn-primary" id="btnSaveParse" style="margin-left:10px">保存 m3u8 解析设置</button>
+          </div>
+        </div>
+
+        <div class="card-box" style="margin-top:16px">
+          <div class="collapse-head" id="hVipList">
+            <h4>VIP视频解析地址（可添加多个）</h4>
+            <span class="collapse-right"><span id="vipCount"></span><span class="collapse-caret">▸</span></span>
+          </div>
+          <p class="desc" style="margin:12px 0 0">
+            用于前台「🔗 直链解析播放」页，该页分<b>视频链接</b>与<b>视频名称</b>两种方式：粘贴视频链接（m3u8 / mp4 直链，或视频网站播放页地址）时，只用<b>链接</b>类型的解析地址；直接输入视频名称时，只用<b>名称</b>类型的解析地址。同类型内按填写顺序依次解析，一条不通自动换下一条。每条可自定义名称，前台只显示名称、不显示地址。<br>
+            「视频链接」没有可用条目时，会自动沿用上方的 m3u8 解析地址；「视频名称」则必须具备「名称」类型的条目，否则前台会提示先到后台添加。
+          </p>
+          <div class="collapse-body" id="bodyVipList" hidden>
+            <div id="vipList"></div>
+            <div class="hint">
+              每条依次填：<b>类型</b>（链接 / 名称）、<b>解析地址名称</b>、<b>解析地址</b>。<br>
+              拼接规则：若填写内容包含 <code>{url}</code>，则用它替换视频链接或视频名称；否则把内容做 URL 编码后直接拼在末尾。<br>
+              例如解析地址填 <code>https://yuming.com/play/?url=</code>，视频直链是 <code>https://域名.com/vod/index.m3u8</code>，最终请求 <code>https://yuming.com/play/?url=https%3A%2F%2F...</code>；名称类同理，填 <code>https://yuming.com/search/?wd=</code>、前台输入「庆余年」时请求 <code>https://yuming.com/search/?wd=庆余年</code>（先按原样请求一次，不通再按编码形式再试一次）。
+            </div>
+          </div>
+          <div class="collapse-ops">
+            <button id="btnAddVip">+ 添加 VIP 解析地址</button>
+            <button class="btn-primary" id="btnSaveVip" style="margin-left:10px">保存 VIP 解析设置</button>
           </div>
         </div>
       </div>
@@ -723,7 +750,7 @@
         <div class="field">
           <label>版本发布文件地址（version.json）</label>
           <input type="text" id="updUrl" placeholder="http://yuming.cn/version.json">
-          <p class="hint">把 version.json 放到站点根目录即可，内容形如：<br>{"version":"2.0.1","release_date":"2026-12-16","download_url":"https://.../video-platform-2.0.1.zip","update_notes":"本次更新内容"}</p>
+          <p class="hint">把 version.json 放到站点根目录即可，内容形如：<br>{"version":"2.1.0","release_date":"2026-12-18","download_url":"https://.../video-platform-2.1.0.zip","update_notes":"本次更新内容"}</p>
         </div>
         <div class="field">
           <label><input type="checkbox" id="updAuto" style="width:auto;margin-right:7px">进入后台时自动检查有没有新版本</label>
@@ -779,7 +806,7 @@
 'use strict';
 
 var TOKEN = localStorage.getItem('vp_token') || '';
-var S = { site: {}, notice: {}, resources: [], parseUrls: [], liveSources: [], videoLogo: {}, blockKeywords: [], ads: [] };
+var S = { site: {}, notice: {}, resources: [], parseUrls: [], vipParses: [], liveSources: [], videoLogo: {}, blockKeywords: [], ads: [] };
 var ADMINS = [];
 
 function el(id) { return document.getElementById(id); }
@@ -943,7 +970,7 @@ function fmtTime(ms) {
 }
 function sumText(s) {
   if (!s) return '内容无法读取';
-  return '资源站 ' + s.resources + ' · 解析 ' + s.parseUrls + ' · 广告 ' + s.ads +
+    return '资源站 ' + s.resources + ' · m3u8解析 ' + s.parseUrls + ' · VIP解析 ' + (s.vipParses || 0) + ' · 广告 ' + s.ads +
     ' · 屏蔽词 ' + (s.blockKeywords || 0) + ' · 管理员 ' + s.admins + (s.site ? ' · ' + s.site : '');
 }
 
@@ -1084,6 +1111,13 @@ function fillForms() {
   S.parseUrls = Array.isArray(S.parseUrls) ? S.parseUrls : (S.parseUrl ? [S.parseUrl] : []);
   renderParseUrls();
 
+  S.vipParses = Array.isArray(S.vipParses) ? S.vipParses.map(function (v) {
+    if (typeof v === 'string') return { name: '', url: v, type: 'link' };
+    v = v || {};
+    return { name: String(v.name || ''), url: String(v.url || ''), type: v.type === 'name' ? 'name' : 'link' };
+  }) : [];
+  renderVipParses();
+
   S.liveSources = Array.isArray(S.liveSources) ? S.liveSources : [];
   renderLiveSources();
 
@@ -1184,7 +1218,55 @@ el('btnAddParse').onclick = function () {
 
 el('btnSaveParse').onclick = function () {
   var clean = (S.parseUrls || []).map(function (u) { return String(u || '').trim(); }).filter(Boolean);
-  save({ parseUrls: clean }, '解析地址已保存');
+  save({ parseUrls: clean }, 'm3u8 解析地址已保存');
+};
+
+/* -------- VIP 视频解析地址（可添加多个，含类型与自定义名称；用于前台「直链解析播放」）
+ * 类型：链接 = 只解析视频链接（前台粘贴直链 / 播放页链接时使用）；名称 = 只解析视频名称（前台输入影片名时使用）。 */
+function renderVipParses() {
+  var list = S.vipParses || [];
+  var vc = el('vipCount');
+  if (vc) vc.textContent = list.length ? ('共 ' + list.length + ' 条') : '暂无';
+  if (!list.length) {
+    el('vipList').innerHTML = '<p class="ch-empty" style="margin-bottom:10px">还没有添加 VIP 解析地址。不填时，前台「直链解析播放」的「视频链接」会自动使用上方的 m3u8 解析地址；「视频名称」必须在这里添加「名称」类型的解析地址。</p>';
+    return;
+  }
+  el('vipList').innerHTML = list.map(function (v, i) {
+    var t = (v && v.type) === 'name' ? 'name' : 'link';
+    var opts = [['link', '链接'], ['name', '名称']].map(function (o) {
+      return '<option value="' + o[0] + '"' + (o[0] === t ? ' selected' : '') + '>' + o[1] + '</option>';
+    }).join('');
+    return '<div class="parse-row vip-row">' +
+      '<span class="idx">' + (i + 1) + '</span>' +
+      '<select class="vip-type" onchange="S.vipParses[' + i + '].type=this.value" title="类型：链接＝只解析视频链接；名称＝只解析视频名称">' + opts + '</select>' +
+      '<input type="text" class="vip-name" value="' + esc(v.name || '') + '" oninput="S.vipParses[' + i + '].name=this.value" placeholder="解析地址名称，如 线路A">' +
+      '<input type="text" class="vip-url" value="' + esc(v.url || '') + '" oninput="S.vipParses[' + i + '].url=this.value" placeholder="如 https://yuming.com/play/?url=">' +
+      '<button class="btn-sm btn-danger" onclick="delVipParse(' + i + ')">删除</button>' +
+      '</div>';
+  }).join('');
+}
+
+function delVipParse(i) {
+  S.vipParses.splice(i, 1);
+  renderVipParses();
+}
+
+el('btnAddVip').onclick = function () {
+  S.vipParses = S.vipParses || [];
+  S.vipParses.push({ name: '', url: '', type: 'link' });
+  renderVipParses();
+  if (COLLAPSE_STATE.vip) { COLLAPSE_STATE.vip = false; applyCollapse(); try { localStorage.setItem('vp_admin_collapse', JSON.stringify(COLLAPSE_STATE)); } catch (e) {} }
+};
+
+el('btnSaveVip').onclick = function () {
+  var clean = (S.vipParses || []).map(function (v) {
+    return {
+      name: String((v && v.name) || '').trim(),
+      url: String((v && v.url) || '').trim(),
+      type: (v && v.type) === 'name' ? 'name' : 'link'
+    };
+  }).filter(function (v) { return v.url; });
+  save({ vipParses: clean }, 'VIP 解析设置已保存');
 };
 
 el('btnSaveVideo').onclick = function () {
@@ -1657,14 +1739,15 @@ function initAdminTheme() {
 }
 
 /* -------- 折叠面板：资源站列表 / 视频解析地址（默认收起，状态记在本机） -------- */
-var COLLAPSE_KEYS = [['res', 'hResList', 'bodyResList'], ['parse', 'hParseList', 'bodyParseList'], ['live', 'hLiveList', 'bodyLiveList']];
-var COLLAPSE_STATE = { res: true, parse: true, live: true };   // true = 收起
+var COLLAPSE_KEYS = [['res', 'hResList', 'bodyResList'], ['parse', 'hParseList', 'bodyParseList'], ['vip', 'hVipList', 'bodyVipList'], ['live', 'hLiveList', 'bodyLiveList']];
+var COLLAPSE_STATE = { res: true, parse: true, vip: true, live: true };   // true = 收起
 
 function readCollapse() {
   try {
     var st = JSON.parse(localStorage.getItem('vp_admin_collapse') || '{}');
     if (typeof st.res === 'boolean') COLLAPSE_STATE.res = st.res;
     if (typeof st.parse === 'boolean') COLLAPSE_STATE.parse = st.parse;
+    if (typeof st.vip === 'boolean') COLLAPSE_STATE.vip = st.vip;
     if (typeof st.live === 'boolean') COLLAPSE_STATE.live = st.live;
   } catch (e) {}
 }
@@ -1738,7 +1821,7 @@ async function loadVersion() {
 }
 
 function loadUpdate() {
-  el('updCur').innerHTML = '当前版本：<b>V' + esc(VER || '2.0.1') + '</b>';
+  el('updCur').innerHTML = '当前版本：<b>V' + esc(VER || '2.1.0') + '</b>';
   var u = S.update || {};
   setVal('updUrl', u.url || '');
   el('updAuto').checked = u.autoCheck !== false;

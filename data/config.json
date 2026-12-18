@@ -1,8 +1,8 @@
 {
   "site": {
-    "name": "而立资源云-视频搜索播放平台",
-    "icon": "https://pan.2li.xyz/favicon.ico",
-    "defaultCover": "",
+    "name": "爱优腾芒搜-视频搜索播放平台",
+    "icon": "https://v.qq.com/favicon.ico",
+    "defaultCover": "https://free-img.mofashi.ltd/5/2026/11/04/6aea8fd30f951.webp",
     "url": "http://192.168.1.119:3000",
     "email": "",
     "beian": "",
@@ -727,9 +727,230 @@
     {
       "id": "8e2b61b061984021",
       "name": "红牛资源",
-      "xmlUrl": "http://www.hongniuzy2.com/api.php/provide/vod/at/xml/",
+      "xmlUrl": "https://www.hongniuzy3.com/api.php/provide/vod/at/xml/",
       "jsonUrl": "",
-      "channels": [],
+      "channels": [
+        {
+          "id": "1",
+          "name": "电影",
+          "on": true
+        },
+        {
+          "id": "2",
+          "name": "连续剧",
+          "on": true
+        },
+        {
+          "id": "3",
+          "name": "综艺",
+          "on": true
+        },
+        {
+          "id": "4",
+          "name": "动漫",
+          "on": true
+        },
+        {
+          "id": "5",
+          "name": "动作片",
+          "on": true
+        },
+        {
+          "id": "6",
+          "name": "喜剧片",
+          "on": true
+        },
+        {
+          "id": "7",
+          "name": "爱情片",
+          "on": true
+        },
+        {
+          "id": "8",
+          "name": "科幻片",
+          "on": true
+        },
+        {
+          "id": "9",
+          "name": "恐怖片",
+          "on": true
+        },
+        {
+          "id": "10",
+          "name": "剧情片",
+          "on": true
+        },
+        {
+          "id": "11",
+          "name": "战争片",
+          "on": true
+        },
+        {
+          "id": "12",
+          "name": "国产剧",
+          "on": true
+        },
+        {
+          "id": "13",
+          "name": "港澳剧",
+          "on": true
+        },
+        {
+          "id": "14",
+          "name": "日剧",
+          "on": true
+        },
+        {
+          "id": "15",
+          "name": "欧美剧",
+          "on": true
+        },
+        {
+          "id": "16",
+          "name": "台湾剧",
+          "on": true
+        },
+        {
+          "id": "17",
+          "name": "泰剧",
+          "on": true
+        },
+        {
+          "id": "18",
+          "name": "韩剧",
+          "on": true
+        },
+        {
+          "id": "19",
+          "name": "纪录片",
+          "on": true
+        },
+        {
+          "id": "20",
+          "name": "动漫电影",
+          "on": true
+        },
+        {
+          "id": "21",
+          "name": "伦理片",
+          "on": true
+        },
+        {
+          "id": "29",
+          "name": "体育赛事",
+          "on": true
+        },
+        {
+          "id": "30",
+          "name": "短剧",
+          "on": true
+        },
+        {
+          "id": "31",
+          "name": "预告片",
+          "on": true
+        },
+        {
+          "id": "32",
+          "name": "足球",
+          "on": true
+        },
+        {
+          "id": "33",
+          "name": "篮球",
+          "on": true
+        },
+        {
+          "id": "34",
+          "name": "台球",
+          "on": true
+        },
+        {
+          "id": "35",
+          "name": "其他赛事",
+          "on": true
+        },
+        {
+          "id": "36",
+          "name": "中国动漫",
+          "on": true
+        },
+        {
+          "id": "37",
+          "name": "日本动漫",
+          "on": true
+        },
+        {
+          "id": "38",
+          "name": "欧美动漫",
+          "on": true
+        },
+        {
+          "id": "39",
+          "name": "大陆综艺",
+          "on": true
+        },
+        {
+          "id": "40",
+          "name": "日韩综艺",
+          "on": true
+        },
+        {
+          "id": "41",
+          "name": "港台综艺",
+          "on": true
+        },
+        {
+          "id": "42",
+          "name": "欧美综艺",
+          "on": true
+        },
+        {
+          "id": "43",
+          "name": "古装仙侠",
+          "on": true
+        },
+        {
+          "id": "44",
+          "name": "现代都市",
+          "on": true
+        },
+        {
+          "id": "45",
+          "name": "穿越年代",
+          "on": true
+        },
+        {
+          "id": "46",
+          "name": "言情总裁",
+          "on": true
+        },
+        {
+          "id": "47",
+          "name": "重生民国",
+          "on": true
+        },
+        {
+          "id": "48",
+          "name": "反转爽剧",
+          "on": true
+        },
+        {
+          "id": "49",
+          "name": "脑洞悬疑",
+          "on": true
+        },
+        {
+          "id": "50",
+          "name": "擦边短剧",
+          "on": true
+        },
+        {
+          "id": "51",
+          "name": "AI漫剧",
+          "on": true
+        }
+      ],
       "on": true
     },
     {
@@ -1961,151 +2182,151 @@
     {
       "id": "b9e84fb7b8e30b93",
       "name": "星夜资源",
-      "xmlUrl": "",
+      "xmlUrl": "https://xyezy.com/api.php/provide/vod/?ac=list",
       "jsonUrl": "https://xyezy.com/api.php/provide/vod/?ac=list",
       "channels": [
         {
           "id": "1",
           "name": "国产视频",
-          "on": false
+          "on": true
         },
         {
           "id": "2",
           "name": "中文字幕",
-          "on": false
+          "on": true
         },
         {
           "id": "3",
           "name": "国产传媒",
-          "on": false
+          "on": true
         },
         {
           "id": "7",
           "name": "强奸乱伦",
-          "on": false
+          "on": true
         },
         {
           "id": "8",
           "name": "制服诱惑",
-          "on": false
+          "on": true
         },
         {
           "id": "13",
           "name": "女优明星",
-          "on": false
+          "on": true
         },
         {
           "id": "17",
           "name": "AV解说",
-          "on": false
+          "on": true
         },
         {
           "id": "18",
           "name": "SM调教",
-          "on": false
+          "on": true
         },
         {
           "id": "19",
           "name": "萝莉少女",
-          "on": false
+          "on": true
         },
         {
           "id": "20",
           "name": "极品媚黑",
-          "on": false
+          "on": true
         },
         {
           "id": "21",
           "name": "女同性恋",
-          "on": false
+          "on": true
         },
         {
           "id": "22",
           "name": "网红头条",
-          "on": false
+          "on": true
         },
         {
           "id": "24",
           "name": "人妖系列",
-          "on": false
+          "on": true
         },
         {
           "id": "25",
           "name": "韩国主播",
-          "on": false
+          "on": true
         },
         {
           "id": "26",
           "name": "主播诱惑",
-          "on": false
+          "on": true
         },
         {
           "id": "27",
           "name": "网曝吃瓜",
-          "on": false
+          "on": true
         },
         {
           "id": "28",
           "name": "偷拍偷窥",
-          "on": false
+          "on": true
         },
         {
           "id": "29",
           "name": "三级伦理",
-          "on": false
+          "on": true
         },
         {
           "id": "31",
           "name": "玩偶姐姐",
-          "on": false
+          "on": true
         },
         {
           "id": "32",
           "name": "探花约炮",
-          "on": false
+          "on": true
         },
         {
           "id": "33",
           "name": "主播直播",
-          "on": false
+          "on": true
         },
         {
           "id": "34",
           "name": "欧美明星",
-          "on": false
+          "on": true
         },
         {
           "id": "36",
           "name": "国产自拍",
-          "on": false
+          "on": true
         },
         {
           "id": "37",
           "name": "日韩无码",
-          "on": false
+          "on": true
         },
         {
           "id": "38",
           "name": "换脸明星",
-          "on": false
+          "on": true
         },
         {
           "id": "39",
           "name": "传媒剧情",
-          "on": false
+          "on": true
         },
         {
           "id": "43",
           "name": "动漫激情",
-          "on": false
+          "on": true
         },
         {
           "id": "44",
           "name": "AI剧情",
-          "on": false
+          "on": true
         }
       ],
-      "on": false
+      "on": true
     },
     {
       "id": "ded66f9a29012b49",
@@ -2876,7 +3097,7 @@
       "xmlUrl": "https://www.msnii.com/api/xml.php",
       "jsonUrl": "",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "c05f091ca3c0b0eb",
@@ -2892,7 +3113,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://apidanaizi.com/api.php/provide/vod",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "20177481aece215d",
@@ -2908,7 +3129,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://caiji.semaozy.net/inc/apijson_vod.php",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "b76fb272b2aa5623",
@@ -2916,7 +3137,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://api.maozyapi.com/inc/apijson_vod.php",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "2ff2098439dd31cd",
@@ -2924,7 +3145,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://shayuapi.com/api.php/provide/vod/",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "9e4c907c768d31ee",
@@ -2932,7 +3153,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/js/dr_py/js/sebo.js",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "cd8ba2ed3eadf4ce",
@@ -2940,7 +3161,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_lav.py",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "d8124648dbdf7170",
@@ -2948,7 +3169,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_Xhm.py",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "b5904290447b7c4d",
@@ -2956,7 +3177,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_Phb.py",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "5367f668ae01e53e",
@@ -2964,7 +3185,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://raw.githubusercontent.com/fish2018/lib/main/py/py_推特.py",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "1f3a79a39d08732a",
@@ -2972,7 +3193,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://91md.me/api.php/provide/vod/",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "b5e53cc0a6bdcea3",
@@ -2980,7 +3201,7 @@
       "xmlUrl": "https://www.xrbsp.com/api/xml.php",
       "jsonUrl": "",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "f8a00ba46840d05b",
@@ -2988,7 +3209,7 @@
       "xmlUrl": "https://www.gdlsp.com/api/xml.php",
       "jsonUrl": "",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "2da8be61feea919f",
@@ -3004,14 +3225,6 @@
       "xmlUrl": "",
       "jsonUrl": "https://www.888dav.com/api.php/provide/vod/",
       "channels": [],
-      "on": false
-    },
-    {
-      "id": "0b582dc7ad0da63f",
-      "name": "奥斯卡 | 采集",
-      "xmlUrl": "",
-      "jsonUrl": "https://aosikazy.com/api.php/provide/vod/",
-      "channels": [],
       "on": true
     },
     {
@@ -3020,7 +3233,7 @@
       "xmlUrl": "https://www.kxgav.com/api/xml.php",
       "jsonUrl": "",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "330cacc9eb3ddcc1",
@@ -3060,7 +3273,7 @@
       "xmlUrl": "http://www.afasu.com/api/xml.php",
       "jsonUrl": "",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "5398ef5f7766200d",
@@ -3080,25 +3293,17 @@
     },
     {
       "id": "dad603c81cf02c98",
-      "name": "AV | 采集",
+      "name": "ATV | 采集",
       "xmlUrl": "https://www.pgxdy.com/api/xml.php",
       "jsonUrl": "",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "1dfa9e2847a05483",
       "name": "奶香咖啡 | 采集",
       "xmlUrl": "",
       "jsonUrl": "https://naixxzy.com/api.php/provide/vod/",
-      "channels": [],
-      "on": false
-    },
-    {
-      "id": "00579943fabe5670",
-      "name": "155 | 采集",
-      "xmlUrl": "",
-      "jsonUrl": "https://155api.com/api.php/provide/vod/",
       "channels": [],
       "on": true
     },
@@ -3119,20 +3324,12 @@
       "on": true
     },
     {
-      "id": "cf068a3aa62a1b23",
-      "name": "滴滴 | 采集",
-      "xmlUrl": "",
-      "jsonUrl": "https://api.ddapi.cc/api.php/provide/vod/",
-      "channels": [],
-      "on": false
-    },
-    {
       "id": "e1592d21dca5a960",
       "name": "探探 | 采集",
       "xmlUrl": "",
       "jsonUrl": "https://apittzy.com/api.php/provide/vod/",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "91e8cfc11f4cf2d9",
@@ -3140,7 +3337,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://apiyutu.com/api.php/provide/vod/",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "fb87b89b741acaa6",
@@ -3148,7 +3345,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://slapibf.com/api.php/provide/vod/",
       "channels": [],
-      "on": false
+      "on": true
     },
     {
       "id": "b23e90b0d7e8a7f4",
@@ -3156,31 +3353,7 @@
       "xmlUrl": "",
       "jsonUrl": "https://mgzyz1.com/api.php/provide/vod/",
       "channels": [],
-      "on": false
-    },
-    {
-      "id": "bcb1849ea6acd614",
-      "name": "523 | 采集",
-      "xmlUrl": "",
-      "jsonUrl": "https://523zyw.me/inc/apijson_vod.php",
-      "channels": [],
-      "on": false
-    },
-    {
-      "id": "480eb69706069f56",
-      "name": "火速 | 采集",
-      "xmlUrl": "",
-      "jsonUrl": "https://api.huosuapi.cc/api.php/provide/vod/",
-      "channels": [],
       "on": true
-    },
-    {
-      "id": "d65b94113b746568",
-      "name": "嘿嘿 | 采集",
-      "xmlUrl": "",
-      "jsonUrl": "https://api.heiapi.cc/api.php/provide/vod/",
-      "channels": [],
-      "on": false
     }
   ],
   "parseUrls": [
@@ -3208,11 +3381,78 @@
     "http://pan.qiaoji8.com/tvbox/neibu.php?url=",
     "https://jiexi.souavzyw.top/m3u8/?url="
   ],
+  "vipParses": [
+    {
+      "name": "爱豆",
+      "url": "https://jx.aidouer.net/?url=",
+      "type": "link"
+    },
+    {
+      "name": "七哥解析",
+      "url": "https://jx.202617.xyz/tv.php?url=",
+      "type": "link"
+    },
+    {
+      "name": "TXNQ解析",
+      "url": "https://bfq.txnp.cn/player?url=",
+      "type": "link"
+    },
+    {
+      "name": "im1907",
+      "url": "https://z1.im1907.top/?jx=",
+      "type": "name"
+    },
+    {
+      "name": "全民解析",
+      "url": "https://quanminjiexi.com/jx/?url=",
+      "type": "link"
+    },
+    {
+      "name": "云解析",
+      "url": "https://yparse.ik9.cc/index.php?url=",
+      "type": "link"
+    },
+    {
+      "name": "剖云解析",
+      "url": "https://www.pouyun.com/?url=",
+      "type": "link"
+    },
+    {
+      "name": "77",
+      "url": "https://jx.77flv.cc/?url=",
+      "type": "link"
+    },
+    {
+      "name": "邦宁云播",
+      "url": "https://video.isyour.love/player/getplayer?url=",
+      "type": "name"
+    },
+    {
+      "name": "通用解析接口",
+      "url": "https://yparse.ik9.cc/?url=",
+      "type": "link"
+    },
+    {
+      "name": "比特福",
+      "url": "https://tool.bitefu.net/video/?url=",
+      "type": "link"
+    },
+    {
+      "name": "臻享视听",
+      "url": "https://aibox.eu.org/?url=",
+      "type": "link"
+    },
+    {
+      "name": "Lx解析播放器",
+      "url": "https://jx.lxyy.club/index.php?url=",
+      "type": "link"
+    }
+  ],
   "liveSources": [
     {
       "id": "2c8c0c94312c68aa",
-      "name": "izbds.com",
-      "url": "https://live.zbds.top/tv/iptv4.m3u",
+      "name": "IPTV直播源",
+      "url": "http://82.156.243.185:54321/other.m3u",
       "type": "auto",
       "on": true
     },
@@ -3275,25 +3515,25 @@
   ],
   "speeds": {
     "e187c893-2c84-4528-9251-82dbdde0bcf9": {
-      "level": "best",
-      "score": 90,
-      "latency": 264,
-      "speed": 814,
-      "at": 1797325295664
-    },
-    "a4da21f0-0137-4885-935b-ae4282272907": {
       "level": "good",
       "score": 86,
-      "latency": 218,
-      "speed": 478,
-      "at": 1797325297941
+      "latency": 242,
+      "speed": 407,
+      "at": 1797475144928
+    },
+    "a4da21f0-0137-4885-935b-ae4282272907": {
+      "level": "best",
+      "score": 90,
+      "latency": 237,
+      "speed": 580,
+      "at": 1797475147799
     },
     "55562096ceaddfd3": {
-      "level": "good",
-      "score": 76,
-      "latency": 626,
-      "speed": 238,
-      "at": 1797325302083
+      "level": "slow",
+      "score": 55,
+      "latency": 524,
+      "speed": 22,
+      "at": 1797475151256
     },
     "8e2b61b061984021": {
       "level": "mid",
@@ -3304,52 +3544,52 @@
     },
     "e6aa3d66b5c60c37": {
       "level": "mid",
-      "score": 63,
-      "latency": 904,
-      "speed": 121,
-      "at": 1797325314894
+      "score": 61,
+      "latency": 285,
+      "speed": 30,
+      "at": 1797475154602
     },
     "741217aa87cc1465": {
-      "level": "good",
-      "score": 86,
-      "latency": 253,
-      "speed": 425,
-      "at": 1797325317352
+      "level": "mid",
+      "score": 61,
+      "latency": 270,
+      "speed": 21,
+      "at": 1797475157860
     },
     "37d13b8962f5831b": {
       "level": "best",
-      "score": 100,
+      "score": 96,
       "latency": 167,
-      "speed": 1122,
-      "at": 1797325319007
+      "speed": 750,
+      "at": 1797475159996
     },
     "bada42b000a0de4d": {
       "level": "good",
       "score": 86,
-      "latency": 306,
-      "speed": 273,
-      "at": 1797325321341
+      "latency": 324,
+      "speed": 322,
+      "at": 1797475162410
     },
     "ded66f9a29012b49": {
-      "level": "good",
-      "score": 74,
-      "latency": 205,
-      "speed": 121,
-      "at": 1797325322973
+      "level": "best",
+      "score": 90,
+      "latency": 216,
+      "speed": 520,
+      "at": 1797475164627
     },
     "489817e374cb0518": {
       "level": "good",
-      "score": 81,
-      "latency": 223,
-      "speed": 154,
-      "at": 1797325325276
+      "score": 86,
+      "latency": 207,
+      "speed": 313,
+      "at": 1797475166790
     },
     "fa8a729c59e8e124": {
       "level": "best",
       "score": 90,
-      "latency": 205,
-      "speed": 569,
-      "at": 1797325327184
+      "latency": 225,
+      "speed": 747,
+      "at": 1797475169068
     },
     "cc805fbb39434327": {
       "level": "slow",
@@ -3366,11 +3606,11 @@
       "at": 1797325329553
     },
     "330cacc9eb3ddcc1": {
-      "level": "good",
-      "score": 76,
-      "latency": 489,
-      "speed": 145,
-      "at": 1797325500510
+      "level": "slow",
+      "score": 25,
+      "latency": 7063,
+      "speed": 15,
+      "at": 1797475858297
     },
     "0b582dc7ad0da63f": {
       "level": "good",
@@ -3385,6 +3625,13 @@
       "latency": 307,
       "speed": 115,
       "at": 1797325793729
+    },
+    "dad603c81cf02c98": {
+      "level": "mid",
+      "score": 61,
+      "latency": 307,
+      "speed": 29,
+      "at": 1797476032949
     }
   },
   "videoLogo": {
@@ -3419,7 +3666,6 @@
     "麻豆",
     "糖心",
     "口交",
-    "操",
     "潮喷"
   ],
   "update": {
